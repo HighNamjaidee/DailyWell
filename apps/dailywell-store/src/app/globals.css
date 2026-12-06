@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+:root {
+  --brand-50: #e4ffea;
+  --brand-100: #cdfad7;
+  --brand-200: #afEEBE;
+  --brand-300: #84de9d;
+  --brand-400: #50c878;
+  --brand-500: #34a85e;
+  --brand-600: #108a46;
+  --brand-700: #006e34;
+  --brand-800: #005527;
+  --brand-900: #003d19;
+  --brand-950: #00280e;
+  --cut-accent: #dfb7a5;
+  --accent: var(--brand-400);
+  --on-accent: #00280e;
+  --bg-app: color-mix(in srgb, var(--brand-50) 12%, #ffffff);
+  --bg-surface: #ffffff;
+  --bg-subtle: color-mix(in srgb, var(--brand-50) 34%, #ffffff);
+  --text-primary: var(--brand-950);
+  --text-secondary: var(--brand-800);
+  --text-muted: color-mix(in srgb, var(--brand-900) 68%, #6b7280);
+  --accent-hover: var(--brand-500);
+  --accent-soft: color-mix(in srgb, var(--brand-50) 68%, #ffffff);
+  --border-soft: var(--brand-100);
+  --radius-card: 14px;
+  --radius-elem: 10px;
+  --depth-lift: 4px;
+  --rim-light: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  --cut-soft: rgba(223, 183, 165, 0.24);
+  --cut-border: rgba(223, 183, 165, 0.55);
+  --brown-shadow-soft: rgba(223, 183, 165, 0.26);
+  --brown-shadow-faint: rgba(223, 183, 165, 0.14);
+  --shadow-card: 0 14px 32px -12px var(--brown-shadow-soft), 0 4px 12px -4px var(--brown-shadow-faint);
+  --shadow-elem: 0 6px 16px -6px var(--brown-shadow-soft);
+  --base-font-size: 16px;
+}
+
+[data-theme="dark"] {
+  --bg-app: color-mix(in srgb, var(--brand-400) 5%, black);
+  --bg-surface: color-mix(in srgb, var(--brand-400) 9%, black);
+  --bg-subtle: color-mix(in srgb, var(--brand-400) 13%, black);
+  --text-primary: var(--brand-50);
+  --text-secondary: var(--brand-200);
+  --text-muted: var(--brand-300);
+  --accent-hover: var(--brand-300);
+  --accent-soft: color-mix(in srgb, var(--brand-400) 16%, transparent);
+  --border-soft: color-mix(in srgb, var(--brand-200) 18%, transparent);
+  --rim-light: inset 0 1px 0 color-mix(in srgb, var(--brand-50) 12%, transparent);
+  --shadow-card: 0 18px 38px -12px rgba(0, 0, 0, 0.82), 0 6px 16px -6px color-mix(in srgb, var(--brand-600) 18%, transparent);
+  --shadow-elem: 0 8px 22px -6px rgba(0, 0, 0, 0.72);
+}
+
+* { box-sizing: border-box; }
+
+html, body { min-height: 100%; }
+
+body {
+  margin: 0;
+  background-color: var(--bg-app);
+  background-image:
+    radial-gradient(circle at 10% 6%, color-mix(in srgb, var(--brand-50) 55%, transparent), transparent 38%),
+    radial-gradient(circle at 86% 10%, color-mix(in srgb, var(--cut-accent) 14%, transparent), transparent 36%),
+    radial-gradient(circle at 78% 72%, color-mix(in srgb, var(--brand-50) 45%, transparent), transparent 44%);
+  color: var(--text-primary);
+  font-family: "IBM Plex Sans Thai", "Prompt", "Inter", sans-serif;
+  font-size: var(--base-font-size);
+}
+
+button, input, select, textarea { font: inherit; }
+
+[data-theme="dark"] body {
+  background-image:
+    radial-gradient(circle at 12% 8%, color-mix(in srgb, var(--brand-600) 12%, transparent), transparent 40%),
+    radial-gradient(circle at 88% 14%, color-mix(in srgb, var(--brand-800) 14%, transparent), transparent 44%);
+}
+
+.dw-card {
+  border: 1px solid color-mix(in srgb, var(--text-secondary) 14%, transparent);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card), var(--rim-light);
+}
+
+.dw-primary {
+  border: 0;
+  border-radius: var(--radius-elem);
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: var(--shadow-elem), var(--rim-light), 0 3px 0 var(--cut-accent);
+}
+
+.dw-cut-rule {
+  border-left: 3px solid var(--cut-accent);
+}
+
+.dw-stacked {
+  position: relative;
+  z-index: 1;
+}
+
+.dw-stacked::before {
+  content: "";
+  position: absolute;
+  inset: 6px -4px -6px -4px;
+  z-index: -1;
+  border-radius: var(--radius-card);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, transparent), var(--cut-soft));
+  border: 1px solid var(--cut-border);
+  opacity: 0.72;
+  transition: transform 180ms ease, opacity 180ms ease;
+}

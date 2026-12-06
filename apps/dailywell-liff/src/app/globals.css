@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+:root {
+  --brand-50: #e4ffea;
+  --brand-400: #50c878;
+  --brand-950: #00280e;
+  --cut-accent: #dfb7a5;
+  --accent: var(--brand-400);
+  --on-accent: #00280e;
+  --bg-app: #fffaf6;
+  --bg-surface: #ffffff;
+  --text-primary: #17331f;
+  --text-secondary: #6a786d;
+  --radius-card: 14px;
+  --radius-elem: 10px;
+  --base-font-size: 16px;
+  --shadow-card: 0 8px 24px rgba(89, 69, 65, 0.08);
+  --shadow-elem: 0 4px 0 color-mix(in srgb, var(--cut-accent) 70%, #6b4f43);
+}
+
+* { box-sizing: border-box; }
+html, body { min-height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-family: "IBM Plex Sans Thai", "Prompt", "Inter", sans-serif;
+  font-size: var(--base-font-size);
+}
+button, input, textarea, select { font: inherit; }
+input, textarea, select { color: var(--text-primary); background: var(--bg-surface); }
+
+.liff-card {
+  border: 1px solid color-mix(in srgb, var(--text-secondary) 12%, transparent);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
+}
+.liff-primary {
+  border: 0;
+  border-radius: var(--radius-elem);
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: var(--shadow-elem);
+}

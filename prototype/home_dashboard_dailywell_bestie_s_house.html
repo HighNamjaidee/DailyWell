@@ -1,0 +1,1489 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="light" data-palette="emerald">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DailyWell × Bestie's house — Home Dashboard (Design System v2.0)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: IBM Plex Sans Thai, Prompt, Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=Inter:wght@400;500;600;700&family=Prompt:wght@500;600;700&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    /* ==========================================================================
+       DailyWell Design System v2.0 — Clean Modern Botanical & Soft Dimensionality
+       ========================================================================== */
+    :root {
+      /* Emerald Default Scale */
+      --brand-50: #E4FFEA;
+      --brand-100: #C2F8D0;
+      --brand-200: #93EEAE;
+      --brand-300: #69DE90;
+      --brand-400: #50C878; /* Primary Default */
+      --brand-500: #35AE61;
+      --brand-600: #248D4C;
+      --brand-700: #1C703E;
+      --brand-800: #195934;
+      --brand-900: #15492B;
+      --brand-950: #00280E;
+
+      --accent: var(--brand-400);
+      --accent-hover: var(--brand-500);
+      --on-accent: #052912;
+
+      /* Secondary Cut Accent (#DFB7A5 Warm Terracotta-Beige) */
+      --cut-accent: #DFB7A5;
+      --cut-accent-deep: #C28B72;
+      --brown-shadow-soft: rgba(156, 110, 88, 0.16);
+      --brown-shadow-faint: rgba(156, 110, 88, 0.08);
+
+      /* Light Mode Surfaces */
+      --bg-app: color-mix(in srgb, var(--brand-50) 14%, #FFFFFF);
+      --bg-surface: #FFFFFF;
+      --bg-subtle: color-mix(in srgb, var(--brand-50) 36%, #FFFFFF);
+      --border-color: color-mix(in srgb, var(--brand-400) 20%, #E5E7EB);
+      --text-primary: #132A1C;
+      --text-secondary: #4D6657;
+      --text-muted: #7C9285;
+
+      /* Shape & Soft Dimensionality Tokens */
+      --radius-card: 14px;
+      --radius-elem: 10px;
+      --rim-light: inset 0 1px 0 0 rgba(255, 255, 255, 0.85);
+      --card-shadow: 0 8px 22px -6px var(--brown-shadow-soft), 0 2px 6px -1px rgba(16, 42, 28, 0.05);
+      --base-font-size: 16px;
+    }
+
+    /* BHouse Warm Palette Option */
+    [data-palette="bhouse"] {
+      --brand-50: #FFFAF6;
+      --brand-100: #F8EAE6;
+      --brand-200: #F2C8C4;
+      --brand-300: #C9969D;
+      --brand-400: #A56D76;
+      --brand-500: #8D5861;
+      --brand-600: #795B57;
+      --brand-700: #654B48;
+      --brand-800: #594541;
+      --brand-900: #463532;
+      --brand-950: #2B1F1D;
+      --accent: #795B57;
+      --accent-hover: #594541;
+      --on-accent: #FFFAF6;
+      --cut-accent: #F2C8C4;
+      --cut-accent-deep: #A56D76;
+    }
+
+    /* Dark Mode Surfaces */
+    [data-theme="dark"] {
+      --bg-app: color-mix(in srgb, var(--brand-950) 48%, #030705);
+      --bg-surface: color-mix(in srgb, var(--brand-950) 76%, #070E0A);
+      --bg-subtle: color-mix(in srgb, var(--brand-900) 56%, #0A140F);
+      --border-color: color-mix(in srgb, var(--brand-400) 24%, #1E2E25);
+      --text-primary: #ECFDF3;
+      --text-secondary: #A9C7B5;
+      --text-muted: #769683;
+      --rim-light: inset 0 1px 0 0 rgba(255, 255, 255, 0.09);
+      --card-shadow: 0 10px 26px -6px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+    }
+
+    html {
+      font-size: var(--base-font-size);
+      font-family: "IBM Plex Sans Thai", "Prompt", "Inter", sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    /* Soft Dimensionality Cards & Cut Elements */
+    .dw-card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-card);
+      box-shadow: var(--rim-light), var(--card-shadow);
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+
+    .dw-card-interactive:hover {
+      transform: translateY(-3px);
+      border-color: var(--accent);
+    }
+
+    .dw-subtle-box {
+      background-color: var(--bg-subtle);
+      border-radius: var(--radius-elem);
+      border-left: 4px solid var(--cut-accent);
+    }
+
+    .dw-cut-rule {
+      height: 2px;
+      background: linear-gradient(90deg, var(--cut-accent) 0%, transparent 100%);
+      border-radius: 999px;
+    }
+
+    .dw-cut-tag {
+      background-color: color-mix(in srgb, var(--cut-accent) 26%, var(--bg-surface));
+      border: 1px solid color-mix(in srgb, var(--cut-accent) 65%, transparent);
+      color: var(--text-primary);
+      border-radius: 999px;
+    }
+
+    /* Tactile 3D Primary Button */
+    .dw-btn-primary {
+      background-color: var(--accent);
+      color: var(--on-accent);
+      border-radius: var(--radius-elem);
+      font-weight: 600;
+      box-shadow: 0 4px 0 0 var(--cut-accent-deep), 0 8px 16px -4px var(--brown-shadow-soft);
+      transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+    }
+
+    .dw-btn-primary:hover {
+      background-color: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+
+    .dw-btn-primary:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 0 var(--cut-accent-deep);
+    }
+
+    .dw-btn-secondary {
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-elem);
+      box-shadow: 0 2px 6px var(--brown-shadow-faint);
+      transition: all 0.15s ease;
+    }
+
+    .dw-btn-secondary:hover {
+      border-color: var(--accent);
+      background-color: var(--bg-subtle);
+    }
+
+    /* Sidebar Navigation Item */
+    .nav-item {
+      border-radius: var(--radius-elem);
+      color: var(--text-secondary);
+      transition: all 0.15s ease;
+    }
+
+    .nav-item:hover {
+      background-color: var(--bg-subtle);
+      color: var(--text-primary);
+    }
+
+    .nav-item.active {
+      background-color: color-mix(in srgb, var(--accent) 18%, var(--bg-surface));
+      color: var(--text-primary);
+      font-weight: 600;
+      border-left: 4px solid var(--accent);
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--accent) 35%, transparent);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row overflow-x-hidden pb-20 lg:pb-0">
+
+  <!-- Toast Notification Container (No alert() used) -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="mobileDrawerBackdrop" onclick="toggleMobileDrawer(false)" class="fixed inset-0 bg-black/50 backdrop-blur-xs z-40 hidden lg:hidden transition-opacity"></div>
+
+  <!-- ========================================================================
+       1. แถบเมนูนำทางหลัก (Full Navigation Sidebar + Responsive Drawer)
+       ======================================================================== -->
+  <aside id="mainSidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-72 shrink-0 flex flex-col border-r transition-transform duration-300 -translate-x-full lg:translate-x-0"
+         style="background-color: var(--bg-surface); border-color: var(--border-color);">
+    
+    <!-- Brand Logo & Shop Context -->
+    <div class="p-4 border-b flex items-center justify-between" style="border-color: var(--border-color);">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl flex items-center justify-center shadow-sm shrink-0"
+             style="background: linear-gradient(135deg, var(--accent), var(--brand-600)); color: var(--on-accent);">
+          <i data-lucide="leaf" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-1.5">
+            <span class="font-bold text-lg tracking-tight leading-none">DailyWell</span>
+            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full dw-cut-tag">v2.0</span>
+          </div>
+          <p class="text-xs mt-1" style="color: var(--text-secondary);">Bestie's house (BHouse)</p>
+        </div>
+      </div>
+      <button onclick="toggleMobileDrawer(false)" class="lg:hidden p-2 rounded-lg hover:bg-black/5" aria-label="ปิดเมนู">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+    </div>
+
+    <!-- Search Menu Quick Filter -->
+    <div class="px-3 pt-3">
+      <div class="relative">
+        <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
+        <input id="menuSearchInput" type="text" placeholder="ค้นหาเมนูระบบ..." oninput="filterNavigationMenu()"
+               class="w-full pl-9 pr-3 py-2 text-sm rounded-xl border outline-none transition"
+               style="background-color: var(--bg-subtle); border-color: var(--border-color); color: var(--text-primary);" />
+      </div>
+    </div>
+
+    <!-- Full Categorized Menu List (Filtered dynamically by RBAC Role) -->
+    <nav id="sidebarNavContainer" class="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+      <!-- Rendered dynamically via JS based on RBAC permissions -->
+    </nav>
+
+    <!-- Active User & Shift Status Footer -->
+    <div class="p-3 border-t" style="border-color: var(--border-color);">
+      <div class="dw-subtle-box p-3 flex items-center justify-between">
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <p id="sidebarUserName" class="text-xs font-semibold truncate">คุณแพรว (เจ้าของร้าน)</p>
+          </div>
+          <p id="sidebarRoleBadge" class="text-[11px] mt-0.5 truncate" style="color: var(--text-secondary);">สิทธิ์: OWNER • ทุกสาขา</p>
+        </div>
+        <button onclick="triggerQuickAction('lock_pin')" title="ล็อกหน้าจอ PIN" class="p-2 rounded-lg dw-btn-secondary shrink-0">
+          <i data-lucide="lock" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ========================================================================
+       MAIN CONTENT AREA
+       ======================================================================== -->
+  <div class="flex-1 flex flex-col min-w-0">
+
+    <!-- Top Control Header (Branch Selector, Role Switcher, Theme & Sound Controls) -->
+    <header class="sticky top-0 z-30 border-b backdrop-blur-md px-4 sm:px-6 py-3"
+            style="background-color: color-mix(in srgb, var(--bg-surface) 88%, transparent); border-color: var(--border-color);">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        
+        <!-- Left: Hamburger + Page Title & Season Tag -->
+        <div class="flex items-center gap-3">
+          <button onclick="toggleMobileDrawer(true)" class="lg:hidden p-2.5 dw-btn-secondary" aria-label="เปิดเมนูทั้งหมด">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-lg sm:text-xl font-bold tracking-tight">ภาพรวมการดำเนินงาน</h1>
+              <span class="text-xs font-medium px-2.5 py-0.5 dw-cut-tag flex items-center gap-1">
+                <i data-lucide="calendar-check" class="w-3.5 h-3.5"></i>
+                เปิดเทอมปกติ (22 วัน/ด.)
+              </span>
+            </div>
+            <p id="branchAddressSubtitle" class="text-xs mt-0.5 hidden sm:block" style="color: var(--text-secondary);">
+              สาขา BR-01: 86 ม.4 สนามชัย อ.เมือง จ.สุพรรณบุรี • เปิด 10:00 AM – 6:30 PM
+            </p>
+          </div>
+        </div>
+
+        <!-- Right: Interactive Demo Controls (Branch, Role, Palette, Dark/Light) -->
+        <div class="flex items-center gap-2 flex-wrap">
+          
+          <!-- Branch Context Selector -->
+          <div class="flex items-center rounded-xl p-1 border" style="background-color: var(--bg-subtle); border-color: var(--border-color);">
+            <button onclick="setBranch('BR-01')" data-branch-btn="BR-01" class="branch-btn px-2.5 py-1.5 text-xs font-semibold rounded-lg transition">
+              BR-01 สุพรรณฯ
+            </button>
+            <button onclick="setBranch('BR-02')" data-branch-btn="BR-02" class="branch-btn px-2.5 py-1.5 text-xs font-semibold rounded-lg transition">
+              BR-02 มก.กพส.
+            </button>
+            <button onclick="setBranch('ALL')" data-branch-btn="ALL" id="branchAllBtn" class="branch-btn px-2.5 py-1.5 text-xs font-semibold rounded-lg transition">
+              ALL รวม
+            </button>
+          </div>
+
+          <!-- RBAC Role Switcher -->
+          <div class="relative">
+            <select id="roleSwitcher" onchange="setRole(this.value)" aria-label="สลับบทบาทผู้ใช้งาน"
+                    class="pl-3 pr-8 py-2 text-xs sm:text-sm font-semibold rounded-xl border cursor-pointer outline-none"
+                    style="background-color: var(--bg-surface); border-color: var(--accent); color: var(--text-primary);">
+              <option value="OWNER">👑 OWNER (เจ้าของร้าน)</option>
+              <option value="MANAGER">📋 MANAGER (ผู้จัดการสาขา)</option>
+              <option value="CASHIER">💳 CASHIER (แคชเชียร์ POS)</option>
+              <option value="KITCHEN_PREP">🍨 KITCHEN_PREP (ครัว/เตรียมของ)</option>
+            </select>
+          </div>
+
+          <!-- Palette Toggle (Emerald vs BHouse Warm) -->
+          <button onclick="togglePalette()" title="สลับชุดสี Emerald / BHouse Warm" class="p-2 dw-btn-secondary flex items-center gap-1.5 text-xs font-medium">
+            <span class="w-3.5 h-3.5 rounded-full border border-white/50" style="background-color: var(--accent);"></span>
+            <span id="paletteLabel" class="hidden md:inline">Emerald</span>
+          </button>
+
+          <!-- Light / Dark Mode Toggle -->
+          <button onclick="toggleThemeMode()" title="สลับโหมดสว่าง / โหมดมืด" class="p-2 dw-btn-secondary" aria-label="สลับโหมดแสง">
+            <i id="themeModeIcon" data-lucide="moon" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ======================================================================
+         MAIN DASHBOARD WORKSPACE
+         ====================================================================== -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+      <!-- RBAC Active Context Banner -->
+      <section class="dw-card p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="flex items-start sm:items-center gap-3.5">
+          <div id="roleHeroIcon" class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-white shadow-sm"
+               style="background-color: var(--accent); color: var(--on-accent);">
+            <i data-lucide="crown" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 id="welcomeTitle" class="text-base sm:text-lg font-bold">สวัสดีตอนบ่าย, คุณแพรว (OWNER)</h2>
+              <span id="scopePill" class="text-xs font-semibold px-2.5 py-0.5 rounded-full"
+                    style="background-color: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--text-primary);">
+                เข้าถึงทุกสาขา + การเงินเชิงลึก
+              </span>
+            </div>
+            <p id="roleSecurityNote" class="text-xs sm:text-sm mt-1" style="color: var(--text-secondary);">
+              แสดงข้อมูลครบทุกมิติ: ยอดขายเทียบเป้า ฿11,007.00/วัน, เป้า GP 49.47%, BEP รายวัน ฿4,964.26 และสิทธิ์ตั้งค่าธีมร้าน
+            </p>
+          </div>
+        </div>
+
+        <!-- Live Transfer Sound Test & Export Quick Pill -->
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="soundToggleBtn" onclick="toggleTransferSound()" class="dw-btn-secondary px-3 py-2 text-xs font-semibold flex items-center gap-1.5">
+            <i id="soundIcon" data-lucide="volume-2" class="w-4 h-4 text-emerald-600"></i>
+            <span id="soundLabel">เสียงโอนเข้า: เปิด</span>
+          </button>
+          <button onclick="simulateIncomingTransfer()" class="dw-btn-primary px-3.5 py-2 text-xs sm:text-sm flex items-center gap-1.5">
+            <i data-lucide="bell-ring" class="w-4 h-4"></i>
+            <span>จำลองเงินโอนเข้า</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           2. ส่วนภาพรวมผลการดำเนินงาน (Performance Overview — RBAC Filtered)
+           ==================================================================== -->
+      <section aria-labelledby="overviewHeading" class="space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <h3 id="overviewHeading" class="text-base sm:text-lg font-bold">ภาพรวมผลการดำเนินงานวันนี้</h3>
+            <span class="text-xs px-2 py-0.5 rounded-md font-medium" style="background-color: var(--bg-subtle); color: var(--text-secondary);">
+              อัปเดตเรียลไทม์
+            </span>
+          </div>
+          <span id="overviewBranchTag" class="text-xs font-semibold" style="color: var(--text-secondary);">สาขา BR-01 (สุพรรณบุรี)</span>
+        </div>
+        <div class="dw-cut-rule"></div>
+
+        <!-- KPI Cards Grid (Dynamically adapted to Role & Branch) -->
+        <div id="kpiGridContainer" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <!-- Populated via JS -->
+        </div>
+
+        <!-- Target & BEP Progress Bar (Visible for OWNER, MANAGER, CASHIER with role-appropriate labels) -->
+        <div id="targetProgressCard" class="dw-card p-4 sm:p-5">
+          <!-- Populated via JS -->
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           3. ส่วนควิกเมนูสำหรับผู้ปฏิบัติงานตำแหน่งต่างๆ (Role-based Quick Actions)
+           ==================================================================== -->
+      <section aria-labelledby="quickMenuHeading" class="space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+          <div>
+            <h3 id="quickMenuHeading" class="text-base sm:text-lg font-bold">ควิกเมนูสำหรับงานประจำวัน</h3>
+            <p id="quickMenuSubtitle" class="text-xs" style="color: var(--text-secondary);">
+              ปุ่มลัดขนาดใหญ่เหมาะสำหรับหน้าจอสัมผัส iPadOS และ Desktop ตามสิทธิ์ตำแหน่งงานของคุณ
+            </p>
+          </div>
+          <span id="quickActionCountBadge" class="text-xs font-semibold px-2.5 py-1 dw-cut-tag self-start sm:self-auto">
+            6 เมนูด่วนพร้อมใช้งาน
+          </span>
+        </div>
+        <div class="dw-cut-rule"></div>
+
+        <!-- Big Touch-Friendly Quick Action Cards -->
+        <div id="quickActionsGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+          <!-- Populated via JS -->
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           4. ตารางติดตามงานล่าสุด & แจ้งเตือนโอนเงิน / คิวครัว (Live Operations)
+           ==================================================================== -->
+      <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        
+        <!-- Left 2 Columns: Confirmed Orders / Kitchen Prep Queue -->
+        <div class="lg:col-span-2 dw-card p-4 sm:p-5 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b" style="border-color: var(--border-color);">
+            <div>
+              <h4 id="tableSectionTitle" class="font-bold text-base">บิลยืนยันแล้ววันนี้ & คิวออเดอร์ล่าสุด</h4>
+              <p id="tableSectionDesc" class="text-xs mt-0.5" style="color: var(--text-secondary);">
+                แสดงสถานะการชำระเงิน ช่องทางขาย และปุ่มส่งออก CSV (UTF-8 BOM)
+              </p>
+            </div>
+            <div id="tableActionButtons" class="flex items-center gap-2">
+              <button onclick="exportConfirmedOrdersCsv()" class="dw-btn-secondary px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                <span>ส่งออก CSV</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto mt-3 flex-1">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead id="liveTableHead" class="text-xs uppercase" style="color: var(--text-secondary); background-color: var(--bg-subtle);">
+                <!-- Dynamic Columns by Role -->
+              </thead>
+              <tbody id="liveTableBody" class="divide-y" style="border-color: var(--border-color);">
+                <!-- Dynamic Rows -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Right 1 Column: Transfer Alerts & Stock / Promo Status -->
+        <div class="dw-card p-4 sm:p-5 flex flex-col justify-between space-y-4">
+          <div>
+            <div class="flex items-center justify-between pb-3 border-b" style="border-color: var(--border-color);">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                <h4 id="sidePanelTitle" class="font-bold text-base">แจ้งเตือนเงินโอนเข้า</h4>
+              </div>
+              <span id="transferCountBadge" class="text-xs font-bold px-2 py-0.5 rounded-full dw-cut-tag">3 รายการ</span>
+            </div>
+
+            <div id="sidePanelList" class="mt-3 space-y-2.5 max-h-72 overflow-y-auto pr-1">
+              <!-- Dynamic Transfer Alerts or Kitchen Stock Alerts -->
+            </div>
+          </div>
+
+          <!-- Active Promo Package Highlight Box -->
+          <div class="dw-subtle-box p-3.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider" style="color: var(--cut-accent-deep);">โปรโมชันที่เปิดใช้งานอยู่</span>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">Active</span>
+            </div>
+            <p class="text-sm font-bold mt-1">ไอติมโฮมเมด 2 แถม 1 (Cup/Cone)</p>
+            <p class="text-xs mt-0.5" style="color: var(--text-secondary);">
+              ตัดสต็อกวัตถุดิบ & บรรจุภัณฑ์ตาม BOM จริงทุกชิ้น • แยกต้นทุนโปรโมชันอัตโนมัติ
+            </p>
+          </div>
+        </div>
+
+      </section>
+    </main>
+  </div>
+
+  <!-- ========================================================================
+       MOBILE BOTTOM NAVIGATION BAR (iPad Portrait & Phone Quick Access)
+       ======================================================================== -->
+  <nav id="mobileBottomNav" class="fixed bottom-0 inset-x-0 z-30 lg:hidden border-t px-2 py-1.5 flex items-center justify-around backdrop-blur-md"
+       style="background-color: color-mix(in srgb, var(--bg-surface) 94%, transparent); border-color: var(--border-color);">
+    <!-- Populated via JS -->
+  </nav>
+
+  <!-- ========================================================================
+       INTERACTIVE ACTION MODAL (For Quick Action Simulation)
+       ======================================================================== -->
+  <div id="actionModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+    <div class="dw-card max-w-md w-full p-5 sm:p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div id="modalIconBox" class="w-10 h-10 rounded-xl flex items-center justify-center"
+               style="background-color: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--text-primary);">
+            <i data-lucide="sparkles" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h4 id="modalTitle" class="font-bold text-base">ชื่อเมนู</h4>
+            <p id="modalSubtitle" class="text-xs" style="color: var(--text-secondary);">รายละเอียดการทำงาน</p>
+          </div>
+        </div>
+        <button onclick="closeModal()" class="p-1.5 rounded-lg hover:bg-black/5">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="modalBody" class="dw-subtle-box p-3.5 text-sm space-y-2">
+        <!-- Dynamic Content -->
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button onclick="closeModal()" class="dw-btn-secondary px-4 py-2 text-sm font-medium">ปิดหน้าต่าง</button>
+        <button id="modalConfirmBtn" onclick="closeModal()" class="dw-btn-primary px-4 py-2 text-sm">ดำเนินการต่อ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       JAVASCRIPT: RBAC DATA MODEL, BRANCH METRICS, SOUND & RENDER ENGINE
+       ======================================================================== -->
+  <script>
+    // ------------------------------------------------------------------------
+    // 1. State Management
+    // ------------------------------------------------------------------------
+    const appState = {
+      role: 'OWNER',          // OWNER | MANAGER | CASHIER | KITCHEN_PREP
+      branch: 'BR-01',        // BR-01 | BR-02 | ALL
+      activeNav: 'home',
+      themeMode: 'light',
+      palette: 'emerald',
+      soundEnabled: true,
+      orders: [
+        { id: 'ORD-261205-018', time: '14:22', branch: 'BR-01', customer: 'คุณมินตรา (สมาชิก)', items: 'ไอติมกะทิอัญชัน Box + โคนกรอบ (2 แถม 1)', channel: 'POS หน้าร้าน', payment: 'โอนพร้อมเพย์', ref: '8841', amount: 150.00, prepStatus: 'READY' },
+        { id: 'ORD-261205-017', time: '14:09', branch: 'BR-01', customer: 'LINE MAN #LM-409', items: 'สลัดโรลปูอัด + น้ำสลัดงาคั่ว 59.- (2 ชุด)', channel: 'LINE MAN วงใน', payment: 'Settlement', ref: 'LM409', amount: 178.00, prepStatus: 'PREPARING' },
+        { id: 'ORD-261205-016', time: '13:54', branch: 'BR-02', customer: 'คุณกิตติภพ (นิสิต มก.)', items: 'ไอติมมัทฉะพรีเมียม Cup x2', channel: 'POS หน้าร้าน', payment: 'เงินสด', ref: '-', amount: 100.00, prepStatus: 'PREPARING' },
+        { id: 'ORD-261205-015', time: '13:40', branch: 'BR-01', customer: 'GrabFood #GF-912', items: 'เซ็ตคู่ BHouse ไอติม Box + น้ำผลไม้สกัด', channel: 'GrabFood', payment: 'Settlement', ref: 'GF912', amount: 135.00, prepStatus: 'COMPLETED' },
+        { id: 'ORD-261205-014', time: '13:18', branch: 'BR-02', customer: 'คุณศศิธร', items: 'น้ำสลัดซีฟู้ดมาโย 59.- x3 ขวด', channel: 'LINE LIFF', payment: 'โอนพร้อมเพย์', ref: '3319', amount: 177.00, prepStatus: 'COMPLETED' }
+      ],
+      transferAlerts: [
+        { time: '14:22', order: 'ORD-261205-018', branch: 'BR-01', amount: 150.00, ref: 'สลิป #8841', bank: 'กสิกรไทย' },
+        { time: '13:18', order: 'ORD-261205-014', branch: 'BR-02', amount: 177.00, ref: 'สลิป #3319', bank: 'ไทยพาณิชย์' },
+        { time: '12:47', order: 'ORD-261205-011', branch: 'BR-01', amount: 225.00, ref: 'สลิป #5104', bank: 'กสิกรไทย' }
+      ],
+      kitchenAlerts: [
+        { item: 'กล่องกระดาษไอติม Box (75.-)', branch: 'BR-01', stock: '18 ใบ', status: 'ใกล้หมด (ขั้นต่ำ 25)', level: 'warning' },
+        { item: 'เนื้อกะทิสดคั้นเข้มข้น', branch: 'BR-01', stock: '4.5 กก.', status: 'เบิกเตรียมรอบบ่ายแล้ว', level: 'ok' },
+        { item: 'ขวดน้ำสลัด 250ml + ฝาซีล', branch: 'BR-02', stock: '12 ชุด', status: 'ต้องเติมสต็อกด่วน', level: 'danger' }
+      ]
+    };
+
+    // ------------------------------------------------------------------------
+    // 2. Branch Financial & Operational Metrics (SRS Section 2)
+    // ------------------------------------------------------------------------
+    const branchMetrics = {
+      'BR-01': {
+        name: 'สาขา BR-01 (อำเภอเมืองสุพรรณบุรี)',
+        shortName: 'BR-01 สุพรรณบุรี',
+        address: 'สาขา BR-01: 86 ม.4 สนามชัย อ.เมือง จ.สุพรรณบุรี 72000 • โทร. 082 921 9912 • เปิด 10:00 AM – 6:30 PM',
+        salesToday: 8640.00,
+        targetDaily: 11007.00,
+        bepDaily: 4964.26,
+        gpPercent: 51.20,
+        netProfitEst: 2655.42,
+        billsCount: 118,
+        avgTicket: 73.22,
+        deliverySales: 2480.00,
+        posSales: 6160.00,
+        prepPending: 3,
+        prepDone: 115,
+        lowStockCount: 2
+      },
+      'BR-02': {
+        name: 'สาขา BR-02 (ม.เกษตรศาสตร์ วิทยาเขตกำแพงแสน)',
+        shortName: 'BR-02 ม.เกษตรฯ กพส.',
+        address: 'สาขา BR-02: มหาวิทยาลัยเกษตรศาสตร์ วิทยาเขตกำแพงแสน • เปิด 10:00 AM – 6:30 PM',
+        salesToday: 9850.00,
+        targetDaily: 11007.00,
+        bepDaily: 4964.26,
+        gpPercent: 50.15,
+        netProfitEst: 3171.50,
+        billsCount: 146,
+        avgTicket: 67.47,
+        deliverySales: 3120.00,
+        posSales: 6730.00,
+        prepPending: 2,
+        prepDone: 144,
+        lowStockCount: 1
+      },
+      'ALL': {
+        name: 'ภาพรวมทุกสาขา (ALL / CONSOLIDATED)',
+        shortName: 'ALL รวมทุกสาขา',
+        address: 'มุมมองรวมทุกสาขา (BR-01 สุพรรณบุรี + BR-02 กำแพงแสน) • เป้าหมาย GP 49.47%',
+        salesToday: 18490.00,
+        targetDaily: 22014.00,
+        bepDaily: 9928.52,
+        gpPercent: 50.64,
+        netProfitEst: 5826.92,
+        billsCount: 264,
+        avgTicket: 70.04,
+        deliverySales: 5600.00,
+        posSales: 12890.00,
+        prepPending: 5,
+        prepDone: 259,
+        lowStockCount: 3
+      }
+    };
+
+    // ------------------------------------------------------------------------
+    // 3. RBAC Role Configurations & Full Navigation Menu Matrix (SRS Section 4.1)
+    // ------------------------------------------------------------------------
+    const roleConfigs = {
+      OWNER: {
+        userName: 'คุณแพรว (เจ้าของร้าน)',
+        badgeText: 'สิทธิ์: OWNER • ทุกสาขา',
+        icon: 'crown',
+        welcome: 'สวัสดีตอนบ่าย, คุณแพรว (OWNER)',
+        scopePill: 'เข้าถึงทุกสาขา + การเงินเชิงลึก',
+        securityNote: 'แสดงข้อมูลครบทุกมิติ: ยอดขายเทียบเป้า ฿11,007.00/วัน, เป้า GP 49.47%, BEP รายวัน ฿4,964.26 และสิทธิ์ตั้งค่าธีมร้าน',
+        canViewAllBranches: true
+      },
+      MANAGER: {
+        userName: 'คุณต้น (ผู้จัดการสาขา)',
+        badgeText: 'สิทธิ์: MANAGER • เฉพาะสาขาที่ดูแล',
+        icon: 'clipboard-check',
+        welcome: 'สวัสดีตอนบ่าย, คุณต้น (MANAGER)',
+        scopePill: 'จัดการสาขา + สต็อก + อนุมัติ Void / ปิดกะ',
+        securityNote: 'เห็นยอดขายและ % GP ระดับสาขาตนเอง (ซ่อนกำไรสุทธิหลังหักภาษี/CAPEX และล็อกการแก้ไขธีมเว็บตามสิทธิ์ RBAC)',
+        canViewAllBranches: false
+      },
+      CASHIER: {
+        userName: 'น้องมายด์ (แคชเชียร์ POS)',
+        badgeText: 'สิทธิ์: CASHIER • หน้าบ้านสาขา',
+        icon: 'credit-card',
+        welcome: 'สวัสดีตอนบ่าย, น้องมายด์ (CASHIER)',
+        scopePill: 'POS ขายหน้าร้าน + โอนเงิน + สมาชิก',
+        securityNote: 'โฟกัสงานขายหน้าร้าน ตรวจสอบยอดเงินโอนเข้า และสะสมแต้มสมาชิก (ซ่อนต้นทุนวัตถุดิบ กำไรสุทธิ และ GP% ทั้งหมด)',
+        canViewAllBranches: false
+      },
+      KITCHEN_PREP: {
+        userName: 'พี่เอก (หัวหน้าครัว/เตรียมของ)',
+        badgeText: 'สิทธิ์: KITCHEN_PREP • ครัวสาขา',
+        icon: 'chef-hat',
+        welcome: 'สวัสดีตอนบ่าย, พี่เอก (KITCHEN_PREP)',
+        scopePill: 'คิวออเดอร์ + สูตร BOM + เบิกวัตถุดิบ',
+        securityNote: 'แสดงคิวออเดอร์ที่ต้องจัดเตรียม ปริมาณวัตถุดิบตามสูตร BOM และแจ้งของใกล้หมด (ซ่อนราคาขาย ต้นทุน และข้อมูลการเงิน)',
+        canViewAllBranches: false
+      }
+    };
+
+    // Full Navigation Menu Categories with RBAC Role Visibility
+    const fullNavigationCategories = [
+      {
+        category: 'ภาพรวมและจุดขายหน้าร้าน',
+        items: [
+          { id: 'home', label: 'ภาพรวมการดำเนินงาน', icon: 'layout-dashboard', badge: '', roles: ['OWNER', 'MANAGER', 'CASHIER', 'KITCHEN_PREP'] },
+          { id: 'pos', label: 'POS ขายหน้าร้าน', icon: 'store', badge: 'พร้อมขาย', roles: ['OWNER', 'MANAGER', 'CASHIER'] },
+          { id: 'order_review', label: 'ตรวจสอบคำสั่งซื้อ & โอนเงิน', icon: 'qr-code', badge: '3 ใหม่', roles: ['OWNER', 'MANAGER', 'CASHIER', 'KITCHEN_PREP'] },
+          { id: 'delivery', label: 'ออเดอร์เดลิเวอรี (LM / Grab)', icon: 'bike', badge: '', roles: ['OWNER', 'MANAGER', 'CASHIER', 'KITCHEN_PREP'] },
+          { id: 'z_report', label: 'ปิดกะสิ้นวัน (Z-Report) & พิมพ์ 58มม.', icon: 'printer', badge: '', roles: ['OWNER', 'MANAGER', 'CASHIER'] }
+        ]
+      },
+      {
+        category: 'เมนู โปรโมชัน และคลังวัตถุดิบ',
+        items: [
+          { id: 'menus_bom', label: 'เมนูขายปลีก & สูตร BOM (79 SKUs)', icon: 'ice-cream-cone', badge: '', roles: ['OWNER', 'MANAGER', 'CASHIER', 'KITCHEN_PREP'] },
+          { id: 'promo_pkg', label: 'แพ็กเกจโปรโมชัน (2 แถม 1 / จับคู่)', icon: 'gift', badge: 'Active', roles: ['OWNER', 'MANAGER', 'CASHIER', 'KITCHEN_PREP'] },
+          { id: 'inventory', label: 'สต็อกรายสาขา & โอนย้ายของ', icon: 'boxes', badge: 'แจ้งเตือน', roles: ['OWNER', 'MANAGER', 'CASHIER', 'KITCHEN_PREP'] },
+          { id: 'members', label: 'สมาชิก แต้ม & แพ็กเกจข้ามสาขา', icon: 'users', badge: '', roles: ['OWNER', 'MANAGER', 'CASHIER'] }
+        ]
+      },
+      {
+        category: 'การเงิน รายงาน และตั้งค่าระบบ',
+        items: [
+          { id: 'finance_bep', label: 'รายงานการเงิน GP% & จุดคุ้มทุน BEP', icon: 'trending-up', badge: '49.47%', roles: ['OWNER', 'MANAGER'] },
+          { id: 'excel_sync', label: 'นำเข้า/ส่งออก Excel (VAL-01–39)', icon: 'file-spreadsheet', badge: '', roles: ['OWNER', 'MANAGER'] },
+          { id: 'branch_bank', label: 'ข้อมูลสาขา & บัญชีรับโอน QR', icon: 'landmark', badge: '', roles: ['OWNER', 'MANAGER', 'CASHIER'] },
+          { id: 'users_rbac', label: 'พนักงาน สิทธิ์ RBAC & รหัส PIN', icon: 'shield-check', badge: '', roles: ['OWNER', 'MANAGER'] },
+          { id: 'theme_settings', label: 'ตั้งค่าธีมเว็บ (Design System v2.0)', icon: 'palette', badge: 'Owner', roles: ['OWNER'] }
+        ]
+      }
+    ];
+
+    // Role-based Quick Actions (Large touch-friendly tiles)
+    const roleQuickActions = {
+      OWNER: [
+        { id: 'open_pos', title: 'เปิดหน้าขาย POS', desc: 'รับออเดอร์หน้าร้าน & แสกนสมาชิก', icon: 'store', color: 'emerald' },
+        { id: 'check_transfer', title: 'ตรวจยอดโอน & QR', desc: 'ยืนยันสลิป & บัญชีรับโอนสาขา', icon: 'qr-code', color: 'cut' },
+        { id: 'create_promo', title: 'จัดโปรฯ 2 แถม 1', desc: 'สร้างชุดจับคู่ลดราคา / ของแถม', icon: 'gift', color: 'emerald' },
+        { id: 'view_bep', title: 'จำลองกำไร & BEP', desc: 'วิเคราะห์เป้ากำไร 100,000 บ./ด.', icon: 'trending-up', color: 'cut' },
+        { id: 'transfer_stock', title: 'อนุมัติโอนสต็อก', desc: 'โอนวัตถุดิบ BR-01 ↔ BR-02', icon: 'arrow-left-right', color: 'emerald' },
+        { id: 'edit_theme', title: 'ปรับแต่งธีมร้าน', desc: 'โหมดมืด/สว่าง สี & ฟอนต์ v2.0', icon: 'palette', color: 'cut' }
+      ],
+      MANAGER: [
+        { id: 'open_pos', title: 'เปิดหน้าขาย POS', desc: 'รับออเดอร์ / อนุมัติ Void บิล', icon: 'store', color: 'emerald' },
+        { id: 'close_shift', title: 'ปิดกะ Z-Report', desc: 'สรุปยอดกะ & พิมพ์สลิป BT-58D', icon: 'printer', color: 'cut' },
+        { id: 'stock_receive', title: 'รับเข้า / ปรับสต็อก', desc: 'บันทึกของเสีย & ขอโอนข้ามสาขา', icon: 'package-plus', color: 'emerald' },
+        { id: 'delivery_reconcile', title: 'กระทบยอดเดลิเวอรี', desc: 'ตรวจบิล LINE MAN & GrabFood', icon: 'bike', color: 'cut' },
+        { id: 'toggle_menu', title: 'เปิด-ปิดเมนูในสาขา', desc: 'อัปเดตสถานะสินค้าหมดชั่วคราว', icon: 'toggle-right', color: 'emerald' },
+        { id: 'export_csv', title: 'ส่งออกรายงานสาขา', desc: 'ดาวน์โหลด CSV บิลยืนยันวันนี้', icon: 'file-down', color: 'cut' }
+      ],
+      CASHIER: [
+        { id: 'open_pos', title: 'เปิดหน้าขาย POS', desc: 'คิดเงิน เลือกภาชนะ Box/Cup', icon: 'store', color: 'emerald' },
+        { id: 'check_transfer', title: 'รับแจ้งเตือนเงินโอน', desc: 'กรอกเลขท้ายสลิป & แสดง QR', icon: 'qr-code', color: 'cut' },
+        { id: 'key_delivery', title: 'คีย์ออเดอร์เดลิเวอรี', desc: 'รับออเดอร์ & พิมพ์ใบปะหน้า 58มม.', icon: 'bike', color: 'emerald' },
+        { id: 'member_points', title: 'สมาชิก & ตัดแพ็กเกจ', desc: 'ค้นหาเบอร์โทร สะสม/ใช้แต้ม', icon: 'user-check', color: 'cut' },
+        { id: 'apply_promo', title: 'ใช้โปรฯ 2 แถม 1', desc: 'คำนวณส่วนลดโปรโมชันหน้าตะกร้า', icon: 'tag', color: 'emerald' },
+        { id: 'close_shift', title: 'สรุปยอดปิดกะตนเอง', desc: 'ตรวจสอบเงินสด & เงินโอนในกะ', icon: 'calculator', color: 'cut' }
+      ],
+      KITCHEN_PREP: [
+        { id: 'kitchen_queue', title: 'ดูคิวออเดอร์ทำทันที', desc: 'รายการไอติม & น้ำสลัดรอจัดเตรียม', icon: 'flame', color: 'emerald' },
+        { id: 'bom_guide', title: 'เปิดสูตรตวง BOM', desc: 'เช็กปริมาณวัตถุดิบและภาชนะ', icon: 'book-open', color: 'cut' },
+        { id: 'withdraw_stock', title: 'บันทึกเบิกวัตถุดิบ', desc: 'ตัดเบิกเตรียมของประจำรอบขาย', icon: 'clipboard-list', color: 'emerald' },
+        { id: 'alert_low_stock', title: 'แจ้งของใกล้หมด', desc: 'ส่งแจ้งเตือนผู้จัดการเติมสต็อก', icon: 'alert-triangle', color: 'cut' },
+        { id: 'promo_prep', title: 'เช็กรายการของแถม', desc: 'ตรวจสอบชิ้นแถมโปรฯ 2 แถม 1', icon: 'gift', color: 'emerald' },
+        { id: 'delivery_pack', title: 'รายการแพ็กเดลิเวอรี', desc: 'ตรวจหมายเหตุพิเศษ & แยกน้ำแข็งแห้ง', icon: 'shopping-bag', color: 'cut' }
+      ]
+    };
+
+    // ------------------------------------------------------------------------
+    // 4. Web Audio API 2-Tone Transfer Chime (SRS Section 4.5)
+    // ------------------------------------------------------------------------
+    function playTransferChimeSound() {
+      if (!appState.soundEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+
+        // First tone (E5)
+        const osc1 = ctx.createOscillator();
+        const gain1 = ctx.createGain();
+        osc1.type = 'sine';
+        osc1.frequency.setValueAtTime(659.25, now);
+        gain1.gain.setValueAtTime(0.16, now);
+        gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+        osc1.connect(gain1);
+        gain1.connect(ctx.destination);
+        osc1.start(now);
+        osc1.stop(now + 0.25);
+
+        // Second tone (A5)
+        const osc2 = ctx.createOscillator();
+        const gain2 = ctx.createGain();
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(880, now + 0.14);
+        gain2.gain.setValueAtTime(0.18, now + 0.14);
+        gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+        osc2.connect(gain2);
+        gain2.connect(ctx.destination);
+        osc2.start(now + 0.14);
+        osc2.stop(now + 0.5);
+      } catch (e) {
+        // Fallback silently if browser blocks audio before gesture
+      }
+    }
+
+    function showToast(title, message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = 'dw-card p-3.5 pointer-events-auto flex items-start gap-3 transition-all duration-300';
+      toast.style.borderLeft = `4px solid ${type === 'success' ? 'var(--accent)' : 'var(--cut-accent-deep)'}`;
+      toast.innerHTML = `
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+             style="background-color: color-mix(in srgb, var(--accent) 18%, transparent);">
+          <i data-lucide="${type === 'success' ? 'check-circle-2' : 'bell-ring'}" class="w-4 h-4"></i>
+        </div>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-bold">${title}</p>
+          <p class="text-xs mt-0.5" style="color: var(--text-secondary);">${message}</p>
+        </div>
+      `;
+      container.appendChild(toast);
+      lucide.createIcons();
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateX(12px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3600);
+    }
+
+    // ------------------------------------------------------------------------
+    // 5. Render Functions
+    // ------------------------------------------------------------------------
+    function formatCurrency(val) {
+      return '฿' + Number(val).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function renderNavigation() {
+      const container = document.getElementById('sidebarNavContainer');
+      const query = (document.getElementById('menuSearchInput').value || '').trim().toLowerCase();
+      const role = appState.role;
+
+      let html = '';
+      fullNavigationCategories.forEach(group => {
+        const visibleItems = group.items.filter(item => {
+          const roleAllowed = item.roles.includes(role);
+          const matchesSearch = !query || item.label.toLowerCase().includes(query);
+          return roleAllowed && matchesSearch;
+        });
+
+        if (visibleItems.length > 0) {
+          html += `
+            <div>
+              <p class="px-3 mb-1.5 text-[11px] font-bold uppercase tracking-wider" style="color: var(--text-muted);">
+                ${group.category}
+              </p>
+              <div class="space-y-1">
+                ${visibleItems.map(item => `
+                  <button onclick="selectNavItem('${item.id}', '${item.label}')"
+                          class="nav-item w-full flex items-center justify-between px-3 py-2.5 text-left text-sm ${appState.activeNav === item.id ? 'active' : ''}">
+                    <span class="flex items-center gap-2.5 min-w-0">
+                      <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0"></i>
+                      <span class="truncate">${item.label}</span>
+                    </span>
+                    ${item.badge ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full dw-cut-tag shrink-0 ml-1">${item.badge}</span>` : ''}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }
+      });
+
+      container.innerHTML = html || `<p class="text-xs text-center py-6" style="color: var(--text-muted);">ไม่พบเมนูที่ค้นหา</p>`;
+
+      // Mobile Bottom Nav (Top 4 most relevant items for current role)
+      const mobileBottom = document.getElementById('mobileBottomNav');
+      const allAllowed = fullNavigationCategories.flatMap(g => g.items).filter(i => i.roles.includes(role)).slice(0, 4);
+      mobileBottom.innerHTML = allAllowed.map(item => `
+        <button onclick="selectNavItem('${item.id}', '${item.label}')"
+                class="flex flex-col items-center justify-center py-1 px-2 rounded-xl text-[11px] font-medium transition ${appState.activeNav === item.id ? 'font-bold' : ''}"
+                style="color: ${appState.activeNav === item.id ? 'var(--accent)' : 'var(--text-secondary)'};">
+          <i data-lucide="${item.icon}" class="w-5 h-5 mb-0.5"></i>
+          <span class="truncate max-w-[74px]">${item.label.split(' ')[0]}</span>
+        </button>
+      `).join('') + `
+        <button onclick="toggleMobileDrawer(true)" class="flex flex-col items-center justify-center py-1 px-2 rounded-xl text-[11px] font-medium" style="color: var(--text-secondary);">
+          <i data-lucide="grid" class="w-5 h-5 mb-0.5"></i>
+          <span>เมนูทั้งหมด</span>
+        </button>
+      `;
+    }
+
+    function renderOverviewKPIs() {
+      const m = branchMetrics[appState.branch];
+      const role = appState.role;
+      const kpiGrid = document.getElementById('kpiGridContainer');
+      const progressCard = document.getElementById('targetProgressCard');
+
+      document.getElementById('overviewBranchTag').textContent = m.name;
+      document.getElementById('branchAddressSubtitle').textContent = m.address;
+
+      let cards = [];
+
+      if (role === 'OWNER') {
+        cards = [
+          {
+            title: 'ยอดขายรวมวันนี้',
+            value: formatCurrency(m.salesToday),
+            sub: `POS ${formatCurrency(m.posSales)} • เดลิเวอรี ${formatCurrency(m.deliverySales)}`,
+            badge: '+14.2% จากเมื่อวาน',
+            icon: 'banknote',
+            accent: true
+          },
+          {
+            title: 'อัตรากำไรขั้นต้น (% GP)',
+            value: `${m.gpPercent.toFixed(2)}%`,
+            sub: 'เกณฑ์เป้าหมายร้าน: 49.47% (ผ่านเกณฑ์)',
+            badge: `+${(m.gpPercent - 49.47).toFixed(2)}% เหนือเป้า`,
+            icon: 'percent',
+            accent: false
+          },
+          {
+            title: 'จุดคุ้มทุนรายวัน (BEP)',
+            value: formatCurrency(m.bepDaily),
+            sub: 'รวมค่าเสื่อมราคา ฿1,033.33/ด.',
+            badge: m.salesToday >= m.bepDaily ? 'ทะลุจุดคุ้มทุนแล้ว' : 'กำลังสะสมยอด',
+            icon: 'scale',
+            accent: true
+          },
+          {
+            title: 'ประมาณการกำไรสุทธิวันนี้',
+            value: formatCurrency(m.netProfitEst),
+            sub: `จำนวน ${m.billsCount} บิล (เฉลี่ย ${formatCurrency(m.avgTicket)}/บิล)`,
+            badge: 'สู่เป้า 100k/เดือน',
+            icon: 'sparkles',
+            accent: false
+          }
+        ];
+      } else if (role === 'MANAGER') {
+        cards = [
+          {
+            title: 'ยอดขายสาขาวันนี้',
+            value: formatCurrency(m.salesToday),
+            sub: `POS ${formatCurrency(m.posSales)} • เดลิเวอรี ${formatCurrency(m.deliverySales)}`,
+            badge: `${m.billsCount} บิลยืนยันแล้ว`,
+            icon: 'banknote',
+            accent: true
+          },
+          {
+            title: 'อัตรากำไรขั้นต้น (% GP สาขา)',
+            value: `${m.gpPercent.toFixed(2)}%`,
+            sub: 'เกณฑ์มาตรฐาน: 49.47% (ซ่อนกำไรสุทธิ)',
+            badge: 'ควบคุมต้นทุนได้ดี',
+            icon: 'percent',
+            accent: false
+          },
+          {
+            title: 'ยอดขายเทียบ BEP สาขา',
+            value: `${Math.round((m.salesToday / m.bepDaily) * 100)}%`,
+            sub: `เกินจุดคุ้มทุน ${formatCurrency(m.salesToday - m.bepDaily)}`,
+            badge: 'ผ่านจุดคุ้มทุน',
+            icon: 'target',
+            accent: true
+          },
+          {
+            title: 'แจ้งเตือนสต็อกในสาขา',
+            value: `${m.lowStockCount} รายการ`,
+            sub: 'ตรวจสอบจุดสั่งซื้อซ้ำ & ใบขอโอนสต็อก',
+            badge: 'รอดำเนินการ',
+            icon: 'boxes',
+            accent: false
+          }
+        ];
+      } else if (role === 'CASHIER') {
+        cards = [
+          {
+            title: 'ยอดขายกะปัจจุบัน (POS + โอน)',
+            value: formatCurrency(m.salesToday),
+            sub: 'ซ่อนข้อมูลต้นทุนและกำไรตามสิทธิ์ RBAC',
+            badge: 'กะบ่าย (10:00–18:30)',
+            icon: 'wallet',
+            accent: true
+          },
+          {
+            title: 'บิลยืนยันแล้ววันนี้',
+            value: `${m.billsCount} บิล`,
+            sub: `ยอดเฉลี่ยต่อบิล ${formatCurrency(m.avgTicket)}`,
+            badge: 'พร้อมส่งออก CSV',
+            icon: 'receipt',
+            accent: false
+          },
+          {
+            title: 'เงินโอนเข้ายืนยันแล้ว',
+            value: `${appState.transferAlerts.length} รายการ`,
+            sub: 'ตรวจสอบเลขอ้างอิงสลิปครบถ้วน',
+            badge: 'พร้อมเพย์สาขา',
+            icon: 'qr-code',
+            accent: true
+          },
+          {
+            title: 'ออเดอร์เดลิเวอรีวันนี้',
+            value: '24 ออเดอร์',
+            sub: 'LINE MAN 15 • GrabFood 9 (พิมพ์ใบปะหน้าแล้ว)',
+            badge: 'ตรงเวลา 100%',
+            icon: 'bike',
+            accent: false
+          }
+        ];
+      } else {
+        // KITCHEN_PREP (No prices, costs, or financial data shown)
+        cards = [
+          {
+            title: 'คิวออเดอร์รอจัดเตรียม',
+            value: `${m.prepPending} คิว`,
+            sub: 'เรียงตามลำดับเวลาเข้า (POS & เดลิเวอรี)',
+            badge: 'กำลังดำเนินการ',
+            icon: 'flame',
+            accent: true
+          },
+          {
+            title: 'จัดเตรียมสำเร็จแล้ววันนี้',
+            value: `${m.prepDone} รายการ`,
+            sub: 'ตัดสต็อกวัตถุดิบ & บรรจุภัณฑ์ตาม BOM อัตโนมัติ',
+            badge: 'ครบถ้วน',
+            icon: 'check-circle-2',
+            accent: false
+          },
+          {
+            title: 'รายการของแถมโปรฯ 2 แถม 1',
+            value: '19 ชิ้น',
+            sub: 'รวมในคิวจัดเตรียมพร้อมภาชนะ Cup/Cone',
+            badge: 'เช็กป้ายกำกับ',
+            icon: 'gift',
+            accent: true
+          },
+          {
+            title: 'วัตถุดิบ/บรรจุภัณฑ์ใกล้หมด',
+            value: `${m.lowStockCount} รายการ`,
+            sub: 'กล่อง Box 75.- และขวดน้ำสลัด 250ml',
+            badge: 'แจ้งเตือนสต็อก',
+            icon: 'alert-triangle',
+            accent: false
+          }
+        ];
+      }
+
+      kpiGrid.innerHTML = cards.map(c => `
+        <div class="dw-card dw-card-interactive p-4 sm:p-5 flex flex-col justify-between">
+          <div class="flex items-start justify-between gap-2">
+            <p class="text-xs sm:text-sm font-medium" style="color: var(--text-secondary);">${c.title}</p>
+            <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                 style="background-color: ${c.accent ? 'color-mix(in srgb, var(--accent) 20%, transparent)' : 'color-mix(in srgb, var(--cut-accent) 28%, transparent)'};">
+              <i data-lucide="${c.icon}" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div class="my-2.5">
+            <p class="text-2xl sm:text-3xl font-bold tracking-tight">${c.value}</p>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-2 border-t text-xs" style="border-color: var(--border-color);">
+            <span class="truncate" style="color: var(--text-secondary);">${c.sub}</span>
+            <span class="font-semibold px-2 py-0.5 rounded-full dw-cut-tag shrink-0">${c.badge}</span>
+          </div>
+        </div>
+      `).join('');
+
+      // Progress Bar Section
+      if (role === 'KITCHEN_PREP') {
+        const totalPrep = m.prepPending + m.prepDone;
+        const pct = Math.round((m.prepDone / totalPrep) * 100);
+        progressCard.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-sm">ความคืบหน้าการจัดเตรียมออเดอร์ประจำวัน</span>
+              <span class="text-xs px-2 py-0.5 rounded-full dw-cut-tag">ซ่อนข้อมูลการเงินตามสิทธิ์ KITCHEN_PREP</span>
+            </div>
+            <span class="text-sm font-bold">${m.prepDone} / ${totalPrep} รายการ (${pct}%)</span>
+          </div>
+          <div class="w-full h-3 rounded-full overflow-hidden" style="background-color: var(--bg-subtle);">
+            <div class="h-full rounded-full transition-all duration-500" style="width: ${pct}%; background-color: var(--accent);"></div>
+          </div>
+        `;
+      } else {
+        const pctTarget = Math.min(100, Math.round((m.salesToday / m.targetDaily) * 100));
+        const bepMarkerPct = Math.round((m.bepDaily / m.targetDaily) * 100);
+        progressCard.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <div>
+              <span class="font-bold text-sm">ความคืบหน้ายอดขายเทียบเป้าเปิดเทอมปกติ</span>
+              <span class="text-xs ml-2" style="color: var(--text-secondary);">เป้าขาย ${formatCurrency(m.targetDaily)}/วัน • จุดคุ้มทุน BEP ${formatCurrency(m.bepDaily)}</span>
+            </div>
+            <span class="text-sm font-bold" style="color: var(--accent-hover);">${formatCurrency(m.salesToday)} (${pctTarget}%)</span>
+          </div>
+          <div class="relative w-full h-3.5 rounded-full overflow-hidden" style="background-color: var(--bg-subtle);">
+            <div class="h-full rounded-full transition-all duration-500" style="width: ${pctTarget}%; background: linear-gradient(90deg, var(--accent), var(--brand-600));"></div>
+            <div title="จุดคุ้มทุน BEP (${bepMarkerPct}%)" class="absolute top-0 bottom-0 w-1 bg-amber-500" style="left: ${bepMarkerPct}%;"></div>
+          </div>
+          <div class="flex justify-between text-[11px] mt-1.5" style="color: var(--text-secondary);">
+            <span>฿0.00</span>
+            <span class="font-semibold text-amber-600 dark:text-amber-400">▲ จุดคุ้มทุน BEP (${bepMarkerPct}%)</span>
+            <span>เป้าหมาย 100% (${formatCurrency(m.targetDaily)})</span>
+          </div>
+        `;
+      }
+    }
+
+    function renderQuickActions() {
+      const actions = roleQuickActions[appState.role];
+      const grid = document.getElementById('quickActionsGrid');
+      document.getElementById('quickActionCountBadge').textContent = `${actions.length} เมนูด่วนพร้อมใช้งาน`;
+
+      grid.innerHTML = actions.map(act => `
+        <button onclick="triggerQuickAction('${act.id}')"
+                class="dw-card dw-card-interactive p-4 text-left flex flex-col justify-between min-h-[124px] group cursor-pointer">
+          <div class="w-11 h-11 rounded-2xl flex items-center justify-center mb-3 transition-transform group-hover:scale-105"
+               style="background-color: ${act.color === 'emerald' ? 'var(--accent)' : 'var(--cut-accent)'}; color: ${act.color === 'emerald' ? 'var(--on-accent)' : '#2B1F1D'};">
+            <i data-lucide="${act.icon}" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <p class="font-bold text-sm leading-snug">${act.title}</p>
+            <p class="text-xs mt-1 line-clamp-2" style="color: var(--text-secondary);">${act.desc}</p>
+          </div>
+        </button>
+      `).join('');
+    }
+
+    function renderLiveTables() {
+      const role = appState.role;
+      const branch = appState.branch;
+      const filteredOrders = appState.orders.filter(o => branch === 'ALL' || o.branch === branch);
+
+      const head = document.getElementById('liveTableHead');
+      const body = document.getElementById('liveTableBody');
+      const tableTitle = document.getElementById('tableSectionTitle');
+      const tableDesc = document.getElementById('tableSectionDesc');
+      const tableActions = document.getElementById('tableActionButtons');
+
+      if (role === 'KITCHEN_PREP') {
+        tableTitle.textContent = 'คิวออเดอร์ที่ต้องจัดเตรียม & สูตร BOM (ครัว)';
+        tableDesc.textContent = 'ซ่อนราคาขายและยอดเงิน • แสดงรายการสินค้า ภาชนะ และปุ่มอัปเดตสถานะเตรียมเสร็จ';
+        tableActions.innerHTML = `<span class="text-xs font-semibold px-2.5 py-1 rounded-full dw-cut-tag">เรียงตามเวลาเข้า</span>`;
+
+        head.innerHTML = `
+          <tr>
+            <th class="py-2.5 px-3 rounded-l-lg">เวลา / บิล</th>
+            <th class="py-2.5 px-3">รายการจัดเตรียม & ภาชนะ</th>
+            <th class="py-2.5 px-3">ช่องทาง</th>
+            <th class="py-2.5 px-3 rounded-r-lg text-right">สถานะครัว</th>
+          </tr>
+        `;
+
+        body.innerHTML = filteredOrders.map(o => `
+          <tr class="hover:bg-black/[0.02] dark:hover:bg-white/[0.02]">
+            <td class="py-3 px-3 whitespace-nowrap">
+              <div class="font-bold text-xs">${o.time} น.</div>
+              <div class="text-[11px]" style="color: var(--text-muted);">${o.id} (${o.branch})</div>
+            </td>
+            <td class="py-3 px-3 font-medium text-xs sm:text-sm">${o.items}</td>
+            <td class="py-3 px-3 text-xs whitespace-nowrap">${o.channel}</td>
+            <td class="py-3 px-3 text-right whitespace-nowrap">
+              <button onclick="cyclePrepStatus('${o.id}')"
+                      class="px-2.5 py-1 rounded-full text-xs font-semibold transition ${
+                        o.prepStatus === 'COMPLETED'
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                      }">
+                ${o.prepStatus === 'COMPLETED' ? '✓ เตรียมเสร็จแล้ว' : '⏳ กำลังเตรียม (คลิกอัปเดต)'}
+              </button>
+            </td>
+          </tr>
+        `).join('');
+      } else {
+        tableTitle.textContent = 'บิลยืนยันแล้ววันนี้ (Confirmed Orders)';
+        tableDesc.textContent = 'แสดงรายการขายหน้าร้าน เดลิเวอรี และยอดโอนเข้า • รองรับส่งออกไฟล์ CSV (UTF-8 BOM)';
+        tableActions.innerHTML = `
+          <button onclick="exportConfirmedOrdersCsv()" class="dw-btn-secondary px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>ส่งออก CSV</span>
+          </button>
+        `;
+
+        head.innerHTML = `
+          <tr>
+            <th class="py-2.5 px-3 rounded-l-lg">เวลา / เลขบิล</th>
+            <th class="py-2.5 px-3">ลูกค้า & รายการ</th>
+            <th class="py-2.5 px-3">ชำระเงิน</th>
+            <th class="py-2.5 px-3 rounded-r-lg text-right">ยอดสุทธิ</th>
+          </tr>
+        `;
+
+        body.innerHTML = filteredOrders.map(o => `
+          <tr class="hover:bg-black/[0.02] dark:hover:bg-white/[0.02]">
+            <td class="py-3 px-3 whitespace-nowrap">
+              <div class="font-bold text-xs">${o.time} น. • <span class="px-1.5 py-0.5 rounded dw-cut-tag text-[10px]">${o.branch}</span></div>
+              <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">${o.id}</div>
+            </td>
+            <td class="py-3 px-3">
+              <div class="font-semibold text-xs sm:text-sm">${o.customer}</div>
+              <div class="text-xs truncate max-w-xs" style="color: var(--text-secondary);">${o.items}</div>
+            </td>
+            <td class="py-3 px-3 whitespace-nowrap text-xs">
+              <span class="font-medium">${o.payment}</span>
+              <span class="block text-[11px]" style="color: var(--text-muted);">${o.channel}</span>
+            </td>
+            <td class="py-3 px-3 text-right font-bold whitespace-nowrap text-sm" style="color: var(--accent-hover);">
+              ${formatCurrency(o.amount)}
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      // Right Side Panel: Transfer Alerts OR Kitchen Stock Alerts
+      const sideTitle = document.getElementById('sidePanelTitle');
+      const sideBadge = document.getElementById('transferCountBadge');
+      const sideList = document.getElementById('sidePanelList');
+
+      if (role === 'KITCHEN_PREP') {
+        sideTitle.textContent = 'สถานะวัตถุดิบ & บรรจุภัณฑ์สาขา';
+        sideBadge.textContent = `${appState.kitchenAlerts.length} รายการ`;
+        sideList.innerHTML = appState.kitchenAlerts.map(k => `
+          <div class="dw-subtle-box p-3 flex items-center justify-between gap-2">
+            <div>
+              <p class="text-xs font-bold">${k.item} <span class="text-[10px] opacity-75">(${k.branch})</span></p>
+              <p class="text-[11px] mt-0.5" style="color: var(--text-secondary);">${k.status}</p>
+            </div>
+            <span class="text-xs font-bold px-2 py-1 rounded-lg shrink-0 ${
+              k.level === 'danger' ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300' :
+              k.level === 'warning' ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300' :
+              'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+            }">${k.stock}</span>
+          </div>
+        `).join('');
+      } else {
+        const filteredTransfers = appState.transferAlerts.filter(t => branch === 'ALL' || t.branch === branch);
+        sideTitle.textContent = 'แจ้งเตือนเงินโอนเข้า (ล่าสุด)';
+        sideBadge.textContent = `${filteredTransfers.length} รายการ`;
+        sideList.innerHTML = filteredTransfers.map(t => `
+          <div class="dw-subtle-box p-3 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-bold">${t.time} น.</span>
+                <span class="text-[10px] font-semibold px-1.5 py-0.2 rounded dw-cut-tag">${t.branch}</span>
+                <span class="text-[11px] truncate" style="color: var(--text-secondary);">${t.bank}</span>
+              </div>
+              <p class="text-[11px] mt-0.5 truncate" style="color: var(--text-muted);">${t.order} • ${t.ref}</p>
+            </div>
+            <span class="text-sm font-bold text-emerald-600 dark:text-emerald-400 shrink-0">+${formatCurrency(t.amount)}</span>
+          </div>
+        `).join('');
+      }
+    }
+
+    function updateHeaderAndRoleUI() {
+      const cfg = roleConfigs[appState.role];
+      document.getElementById('sidebarUserName').textContent = cfg.userName;
+      document.getElementById('sidebarRoleBadge').textContent = cfg.badgeText;
+      document.getElementById('welcomeTitle').textContent = cfg.welcome;
+      document.getElementById('scopePill').textContent = cfg.scopePill;
+      document.getElementById('roleSecurityNote').textContent = cfg.securityNote;
+
+      // Update Hero Icon
+      const heroIcon = document.getElementById('roleHeroIcon');
+      heroIcon.innerHTML = `<i data-lucide="${cfg.icon}" class="w-6 h-6"></i>`;
+
+      // Lock ALL branches view if role is not OWNER
+      const allBtn = document.getElementById('branchAllBtn');
+      if (!cfg.canViewAllBranches) {
+        allBtn.classList.add('opacity-40', 'cursor-not-allowed');
+        if (appState.branch === 'ALL') {
+          appState.branch = 'BR-01';
+        }
+      } else {
+        allBtn.classList.remove('opacity-40', 'cursor-not-allowed');
+      }
+
+      // Highlight active branch button
+      document.querySelectorAll('.branch-btn').forEach(btn => {
+        const b = btn.getAttribute('data-branch-btn');
+        if (b === appState.branch) {
+          btn.style.backgroundColor = 'var(--accent)';
+          btn.style.color = 'var(--on-accent)';
+        } else {
+          btn.style.backgroundColor = 'transparent';
+          btn.style.color = 'var(--text-secondary)';
+        }
+      });
+    }
+
+    function renderAll() {
+      updateHeaderAndRoleUI();
+      renderNavigation();
+      renderOverviewKPIs();
+      renderQuickActions();
+      renderLiveTables();
+      lucide.createIcons();
+    }
+
+    // ------------------------------------------------------------------------
+    // 6. Interactive Event Handlers
+    // ------------------------------------------------------------------------
+    function setRole(newRole) {
+      appState.role = newRole;
+      appState.activeNav = 'home';
+      renderAll();
+      showToast(`สลับสิทธิ์เป็น ${newRole}`, roleConfigs[newRole].scopePill);
+    }
+
+    function setBranch(newBranch) {
+      if (newBranch === 'ALL' && !roleConfigs[appState.role].canViewAllBranches) {
+        showToast('จำกัดสิทธิ์ตาม RBAC', `ตำแหน่ง ${appState.role} ดูได้เฉพาะสาขาที่ปฏิบัติงานเท่านั้น`, 'warning');
+        return;
+      }
+      appState.branch = newBranch;
+      renderAll();
+    }
+
+    function toggleThemeMode() {
+      appState.themeMode = appState.themeMode === 'light' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', appState.themeMode);
+      const icon = document.getElementById('themeModeIcon');
+      icon.setAttribute('data-lucide', appState.themeMode === 'dark' ? 'sun' : 'moon');
+      lucide.createIcons();
+    }
+
+    function togglePalette() {
+      appState.palette = appState.palette === 'emerald' ? 'bhouse' : 'emerald';
+      document.documentElement.setAttribute('data-palette', appState.palette);
+      document.getElementById('paletteLabel').textContent = appState.palette === 'emerald' ? 'Emerald' : 'BHouse';
+      showToast('เปลี่ยนชุดสีธีมพรีวิว', `ใช้งานชุดสี ${appState.palette === 'emerald' ? 'Emerald Default (#50C878)' : 'BHouse Warm (#795B57)'}`);
+    }
+
+    function toggleTransferSound() {
+      appState.soundEnabled = !appState.soundEnabled;
+      document.getElementById('soundLabel').textContent = appState.soundEnabled ? 'เสียงโอนเข้า: เปิด' : 'เสียงโอนเข้า: ปิด';
+      document.getElementById('soundIcon').setAttribute('data-lucide', appState.soundEnabled ? 'volume-2' : 'volume-x');
+      lucide.createIcons();
+      if (appState.soundEnabled) playTransferChimeSound();
+    }
+
+    function simulateIncomingTransfer() {
+      const now = new Date();
+      const timeStr = now.toTimeString().slice(0, 5);
+      const targetBranch = appState.branch === 'ALL' ? 'BR-01' : appState.branch;
+      const amounts = [65, 118, 150, 195, 240];
+      const amt = amounts[Math.floor(Math.random() * amounts.length)];
+      const refNum = Math.floor(1000 + Math.random() * 9000);
+      const orderNum = `ORD-261205-0${appState.orders.length + 14}`;
+
+      appState.transferAlerts.unshift({
+        time: timeStr,
+        order: orderNum,
+        branch: targetBranch,
+        amount: amt,
+        ref: `สลิป #${refNum}`,
+        bank: 'พร้อมเพย์ QR'
+      });
+
+      appState.orders.unshift({
+        id: orderNum,
+        time: timeStr,
+        branch: targetBranch,
+        customer: 'ลูกค้าหน้าร้าน (โอนQR)',
+        items: 'ไอติมโฮมเมด Box 75.- + น้ำสลัด 59.-',
+        channel: 'POS หน้าร้าน',
+        payment: 'โอนพร้อมเพย์',
+        ref: String(refNum),
+        amount: amt,
+        prepStatus: 'PREPARING'
+      });
+
+      branchMetrics[targetBranch].salesToday += amt;
+      branchMetrics[targetBranch].billsCount += 1;
+      branchMetrics['ALL'].salesToday += amt;
+      branchMetrics['ALL'].billsCount += 1;
+
+      playTransferChimeSound();
+      renderAll();
+      showToast(`เงินโอนเข้า +${formatCurrency(amt)} (${targetBranch})`, `อ้างอิงสลิป #${refNum} • บิล ${orderNum}`);
+    }
+
+    function cyclePrepStatus(orderId) {
+      const order = appState.orders.find(o => o.id === orderId);
+      if (!order) return;
+      order.prepStatus = order.prepStatus === 'COMPLETED' ? 'PREPARING' : 'COMPLETED';
+      renderLiveTables();
+      showToast('อัปเดตสถานะครัวเรียบร้อย', `บิล ${order.id}: ${order.prepStatus === 'COMPLETED' ? 'จัดเตรียมเสร็จสิ้น' : 'กำลังจัดเตรียม'}`);
+    }
+
+    function exportConfirmedOrdersCsv() {
+      const branch = appState.branch;
+      const rows = appState.orders.filter(o => branch === 'ALL' || o.branch === branch);
+      const header = ['time', 'order_code', 'branch_code', 'customer_name', 'payment_method', 'net_total_thb'];
+      const csvLines = [header.join(',')];
+
+      rows.forEach(r => {
+        const line = [
+          `"${r.time}"`,
+          `"${r.id}"`,
+          `"${r.branch}"`,
+          `"${r.customer.replace(/"/g, '""')}"`,
+          `"${r.payment}"`,
+          r.amount.toFixed(2)
+        ];
+        csvLines.push(line.join(','));
+      });
+
+      // UTF-8 with BOM (\uFEFF) as specified in SRS Section 4.5
+      const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `confirmed_orders_${branch}_20261205.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast('ส่งออกไฟล์ CSV สำเร็จ', `ดาวน์โหลด confirmed_orders_${branch}_20261205.csv (UTF-8 BOM)`);
+    }
+
+    function filterNavigationMenu() {
+      renderNavigation();
+      lucide.createIcons();
+    }
+
+    function selectNavItem(id, label) {
+      appState.activeNav = id;
+      renderNavigation();
+      lucide.createIcons();
+      toggleMobileDrawer(false);
+      if (id !== 'home') {
+        openModal(
+          label,
+          `โมดูลระบบ DailyWell • สิทธิ์ผู้ใช้งาน: ${appState.role} (${appState.branch})`,
+          `<p>ระบบตรวจสอบสิทธิ์ RBAC ผ่านแล้ว คุณสามารถใช้งานหน้า <strong>${label}</strong> ภายใต้บริบทสาขา <strong>${appState.branch}</strong> ได้ทันที</p>
+           <p class="text-xs opacity-80">มาตรฐาน UI: Design System v2.0 (Clean Modern Botanical & Soft Dimensionality)</p>`
+        );
+      }
+    }
+
+    function triggerQuickAction(actionId) {
+      if (actionId === 'export_csv') {
+        exportConfirmedOrdersCsv();
+        return;
+      }
+      if (actionId === 'check_transfer') {
+        simulateIncomingTransfer();
+        return;
+      }
+
+      const actionDetails = {
+        open_pos: {
+          title: 'เปิดหน้าจอขายหน้าร้าน (POS)',
+          sub: 'รองรับการเลือกภาชนะ Box (75.-) / Cup (50.-) และโปรโมชัน 2 แถม 1',
+          body: 'พร้อมเชื่อมต่อเครื่องพิมพ์พกพา Bluetooth 58mm (รุ่น BT-58D) และระบบสะสมแต้มสมาชิกข้ามสาขา'
+        },
+        create_promo: {
+          title: 'จัดการแพ็กเกจโปรโมชันสินค้า',
+          sub: 'จับคู่ลดราคา (BUNDLE_DISCOUNT) & ซื้อ 2 แถม 1 (BUY_X_GET_Y_FREE)',
+          body: 'ระบบจะตัดสต็อกวัตถุดิบและบรรจุภัณฑ์ตามสูตร BOM ของชิ้นแถมฟรีจริง และแยกต้นทุนโปรโมชันออกจาก GP% มาตรฐาน (49.47%)'
+        },
+        view_bep: {
+          title: 'วิเคราะห์จุดคุ้มทุน BEP & เป้ากำไร 100,000 บ./เดือน',
+          sub: 'อ้างอิงปฏิทินเปิดเทอมปกติ 22 วัน/เดือน (Cash OPEX ฿53,000)',
+          body: 'ยอดขายทะลุจุดคุ้มทุนรายวัน ฿4,964.26 แล้ว สามารถจำลองการเพิ่มสัดส่วน Box 75.- หรือชุดจับคู่เพื่อเร่งกำไรสุทธิ'
+        },
+        edit_theme: {
+          title: 'ตั้งค่าธีมเว็บ (สงวนสิทธิ์เฉพาะ OWNER)',
+          sub: 'Design System v2.0 Live Customization',
+          body: 'คุณสามารถสลับโหมดสว่าง/มืด ชุดสี Emerald / BHouse Warm ปรับขนาดตัวอักษร (14px–20px) และบันทึก Preset ข้ามสาขาได้'
+        },
+        lock_pin: {
+          title: 'ล็อกหน้าจอด้วยรหัส PIN พนักงาน',
+          sub: 'สลับผู้ใช้งานหน้าเคาน์เตอร์อย่างรวดเร็ว (Quick PIN Switch)',
+          body: 'กรุณากรอกรหัส PIN 4–6 หลักเพื่อเข้าสู่ระบบตามสิทธิ์ RBAC ของพนักงานแต่ละคน'
+        }
+      };
+
+      const info = actionDetails[actionId] || {
+        title: 'ดำเนินการเมนูด่วน',
+        sub: `บทบาท ${appState.role} • สาขา ${appState.branch}`,
+        body: 'ระบบบันทึกประวัติการทำงานลงใน Audit Log พร้อมตรวจสอบสิทธิ์การเข้าถึงข้อมูลเรียบร้อยแล้ว'
+      };
+
+      openModal(info.title, info.sub, `<p>${info.body}</p>`);
+    }
+
+    function openModal(title, subtitle, bodyHtml) {
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalSubtitle').textContent = subtitle;
+      document.getElementById('modalBody').innerHTML = bodyHtml;
+      const modal = document.getElementById('actionModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('actionModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function toggleMobileDrawer(open) {
+      const sidebar = document.getElementById('mainSidebar');
+      const backdrop = document.getElementById('mobileDrawerBackdrop');
+      if (open) {
+        sidebar.classList.remove('-translate-x-full');
+        backdrop.classList.remove('hidden');
+      } else {
+        sidebar.classList.add('-translate-x-full');
+        backdrop.classList.add('hidden');
+      }
+    }
+
+    // Initialize on load
+    window.addEventListener('DOMContentLoaded', () => {
+      renderAll();
+    });
+  </script>
+</body>
+</html>

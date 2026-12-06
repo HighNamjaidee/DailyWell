@@ -1,0 +1,1712 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DailyWell — หน้าเว็บต้นแบบ (Interactive Prototype)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --brand-50: #E4FFEA;
+      --brand-100: #CDFAD7;
+      --brand-200: #AFEEBE;
+      --brand-300: #84DE9D;
+      --brand-400: #50C878;
+      --brand-500: #34A85E;
+      --brand-600: #108A46;
+      --brand-700: #006E34;
+      --brand-800: #005527;
+      --brand-900: #003D19;
+      --brand-950: #00280E;
+
+      /* สีน้ำตาลตัดขอบปรับอ่อนลง 60% สู่โทนครีมน้ำตาลละมุน (#DFB7A5) */
+      --cut-accent: #DFB7A5;
+      --cut-soft: rgba(223, 183, 165, 0.24);
+      --cut-border: rgba(223, 183, 165, 0.55);
+      --brown-shadow-soft: rgba(223, 183, 165, 0.26);
+      --brown-shadow-faint: rgba(223, 183, 165, 0.14);
+
+      --radius-card: 14px;
+      --radius-elem: 10px;
+      --depth-lift: 4px;
+      --base-font-size: 16px;
+      --rim-light: inset 0 1px 0 0 rgba(255, 255, 255, 0.72);
+
+      /* Light Theme Defaults — พื้นหลังสว่างอ่อนละมุน สบายตา (Primary เริ่มต้นที่ brand-400) */
+      --bg-app: color-mix(in srgb, var(--brand-50) 12%, #FFFFFF);
+      --bg-surface: #FFFFFF;
+      --bg-subtle: color-mix(in srgb, var(--brand-50) 34%, #FFFFFF);
+      --text-primary: var(--brand-950);
+      --text-secondary: var(--brand-800);
+      --text-muted: color-mix(in srgb, var(--brand-900) 68%, #6B7280);
+      --accent: var(--brand-400);
+      --accent-hover: var(--brand-500);
+      --accent-soft: color-mix(in srgb, var(--brand-50) 68%, #FFFFFF);
+      --on-accent: var(--brand-950);
+      --border-soft: var(--brand-100);
+      --shadow-card: 0 14px 32px -12px var(--brown-shadow-soft), 0 4px 12px -4px var(--brown-shadow-faint);
+      --shadow-elem: 0 6px 16px -6px var(--brown-shadow-soft);
+    }
+
+    html[data-theme="dark"] {
+      /* Dark Theme Defaults — พื้นหลังโทนมืดเข้มลึก คมชัด สบายตา */
+      --bg-app: color-mix(in srgb, var(--brand-950) 45%, #020403);
+      --bg-surface: color-mix(in srgb, var(--brand-950) 78%, #040806);
+      --bg-subtle: color-mix(in srgb, var(--brand-900) 58%, #060B08);
+      --text-primary: var(--brand-50);
+      --text-secondary: var(--brand-200);
+      --text-muted: var(--brand-300);
+      --accent: var(--brand-400);
+      --accent-hover: var(--brand-300);
+      --accent-soft: color-mix(in srgb, var(--brand-400) 16%, transparent);
+      --on-accent: var(--brand-950);
+      --border-soft: color-mix(in srgb, var(--brand-200) 18%, transparent);
+      --rim-light: inset 0 1px 0 0 color-mix(in srgb, var(--brand-50) 12%, transparent);
+      --shadow-card: 0 18px 38px -12px rgba(0, 0, 0, 0.82), 0 6px 16px -6px color-mix(in srgb, var(--brand-600) 18%, transparent);
+      --shadow-elem: 0 8px 22px -6px rgba(0, 0, 0, 0.72);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      font-size: var(--base-font-size);
+    }
+
+    body {
+      margin: 0;
+      font-family: "IBM Plex Sans Thai", "Prompt", "Inter", sans-serif;
+      background-color: var(--bg-app);
+      background-image:
+        radial-gradient(circle at 10% 6%, color-mix(in srgb, var(--brand-50) 55%, transparent), transparent 38%),
+        radial-gradient(circle at 86% 10%, color-mix(in srgb, var(--cut-accent) 14%, transparent), transparent 36%),
+        radial-gradient(circle at 78% 72%, color-mix(in srgb, var(--brand-50) 45%, transparent), transparent 44%);
+      color: var(--text-primary);
+      transition: background-color 0.25s ease, color 0.25s ease;
+      line-height: 1.55;
+      overflow-x: hidden;
+    }
+
+    html[data-theme="dark"] body {
+      background-image:
+        radial-gradient(circle at 12% 8%, color-mix(in srgb, var(--brand-600) 12%, transparent), transparent 40%),
+        radial-gradient(circle at 88% 14%, color-mix(in srgb, var(--brand-800) 14%, transparent), transparent 44%);
+    }
+
+    .dw-card {
+      position: relative;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card), var(--rim-light);
+      transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease, border-radius 0.2s ease, transform 0.2s ease;
+    }
+
+    .dw-stacked {
+      position: relative;
+      z-index: 1;
+    }
+
+    .dw-stacked::before {
+      content: "";
+      position: absolute;
+      inset: 6px -4px -6px -4px;
+      z-index: -1;
+      border-radius: var(--radius-card);
+      background: linear-gradient(135deg, var(--accent-soft), var(--cut-soft));
+      border: 1px solid var(--cut-border);
+      opacity: 0.72;
+      transition: transform 0.22s ease, opacity 0.22s ease, border-radius 0.2s ease;
+    }
+
+    .dw-stacked:hover::before {
+      transform: translateY(2px);
+      opacity: 0.95;
+    }
+
+    .dw-cut-rule {
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--cut-accent), transparent);
+      opacity: 0.65;
+    }
+
+    .dw-cut-tag {
+      background-color: var(--cut-soft);
+      color: var(--cut-accent);
+      border: 1px solid var(--cut-border);
+      border-radius: 999px;
+    }
+
+    .dw-subtle {
+      position: relative;
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-soft);
+      border-left: 3px solid var(--cut-accent);
+      border-radius: var(--radius-elem);
+      box-shadow: var(--shadow-elem), var(--rim-light);
+      transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease, border-radius 0.2s ease, transform 0.18s ease;
+    }
+
+    .dw-subtle:hover {
+      transform: translateY(calc(-1 * var(--depth-lift) * 0.35));
+    }
+
+    .dw-btn-primary {
+      background-color: var(--accent);
+      color: var(--on-accent);
+      border-radius: var(--radius-elem);
+      box-shadow: var(--shadow-elem), var(--rim-light), 0 3px 0 0 var(--cut-accent);
+      transition: background-color 0.2s ease, transform 0.14s ease, box-shadow 0.2s ease;
+    }
+
+    .dw-btn-primary:hover {
+      background-color: var(--accent-hover);
+      transform: translateY(calc(-1 * var(--depth-lift) * 0.45));
+    }
+
+    .dw-btn-primary:active {
+      transform: translateY(1px);
+      box-shadow: var(--shadow-elem), 0 1px 0 0 var(--cut-accent);
+    }
+
+    .dw-btn-secondary {
+      background-color: var(--bg-subtle);
+      color: var(--text-primary);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-elem);
+      box-shadow: var(--rim-light);
+      transition: background-color 0.2s ease, transform 0.14s ease, border-color 0.2s ease;
+    }
+
+    .dw-btn-secondary:hover {
+      background-color: var(--accent-soft);
+      border-color: var(--cut-border);
+      transform: translateY(-1px);
+    }
+
+    .dw-btn-secondary:active {
+      transform: translateY(1px);
+    }
+
+    .dw-input {
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-elem);
+      transition: border-color 0.2s ease, background-color 0.2s ease;
+    }
+
+    .dw-input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .nav-tab.active {
+      background-color: var(--accent);
+      color: var(--on-accent);
+      box-shadow: var(--shadow-elem), 0 2px 0 0 var(--cut-accent);
+    }
+
+    .swatch-card.selected,
+    .secondary-swatch-card.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft), 0 0 0 4px var(--cut-soft), var(--shadow-elem);
+    }
+
+    .progress-track {
+      background-color: var(--bg-subtle);
+      border-radius: 999px;
+      overflow: hidden;
+      height: 10px;
+      border: 1px solid var(--border-soft);
+    }
+
+    .progress-fill {
+      background: linear-gradient(90deg, var(--brand-500), var(--accent));
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.35s ease;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-10">
+  <!-- Toast แจ้งเตือนมุมขวาบน -->
+  <div id="toastBanner" class="fixed top-4 right-4 z-50 max-w-sm w-[90vw] sm:w-auto hidden dw-card px-4 py-3 text-sm font-medium">
+    <div class="flex items-start gap-2.5">
+      <span class="inline-block w-2.5 h-2.5 rounded-full mt-1.5 shrink-0" style="background-color: var(--accent);"></span>
+      <span id="toastText"></span>
+    </div>
+  </div>
+
+  <!-- แถบนำทางด้านบน -->
+  <header class="max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-4">
+    <div class="dw-card dw-stacked p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="flex items-center gap-3.5">
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center font-bold text-lg shrink-0" style="background-color: var(--accent-soft); color: var(--accent); border: 1.5px solid var(--cut-border); box-shadow: var(--shadow-elem), var(--rim-light);">
+          DW
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight">DailyWell — หน้าเว็บต้นแบบระบบร้านค้า</h1>
+            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full" style="background-color: var(--accent-soft); color: var(--accent);">
+              แพลน PLN-BHOUSE-ALL (0.00 ฿)
+            </span>
+            <span class="dw-cut-tag text-[11px] font-semibold px-2.5 py-0.5">
+              ตัดขอบ #DFB7A5 • มิติชั้นเชิง
+            </span>
+          </div>
+          <p class="text-xs sm:text-sm" style="color: var(--text-muted);">
+            รองรับโหมดสว่าง/มืด • ชุดสี Brand Scale • เงาฟุ้งนุ่มสบายตา • ตรวจสอบรายการสั่งซื้อ &amp; แดชบอร์ด
+          </p>
+        </div>
+      </div>
+
+      <!-- ตัวเลือกบริบทร้าน/สาขา และสวิตช์ธีมสว่าง/มืด -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <select id="shopSelect" aria-label="เลือกร้านค้า" class="dw-input px-3 py-2 text-xs sm:text-sm font-medium cursor-pointer">
+          <option value="SHP-DAILYWELL">Daily Well (SHP-DAILYWELL)</option>
+          <option value="SHP-BHOUSE">Bestie's house / BHouse (SHP-BHOUSE)</option>
+        </select>
+
+        <select id="branchSelect" aria-label="เลือกสาขา" class="dw-input px-3 py-2 text-xs sm:text-sm font-medium cursor-pointer">
+          <option value="BR-02">BR-02 • ม.เกษตร กำแพงแสน</option>
+          <option value="BR-01">BR-01 • อ.เมืองสุพรรณบุรี</option>
+          <option value="ALL">รวมทุกสาขา (BR-01 + BR-02)</option>
+        </select>
+
+        <div class="inline-flex p-1 rounded-xl" style="background-color: var(--bg-subtle); border: 1px solid var(--border-soft);">
+          <button id="themeLightBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold cursor-pointer transition">
+            สว่าง
+          </button>
+          <button id="themeDarkBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold cursor-pointer transition">
+            มืด
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- แถบเปลี่ยนมุมมองหน้าจอต้นแบบ -->
+    <nav class="mt-4 flex flex-wrap gap-2" aria-label="เมนูหน้าจอต้นแบบ">
+      <button type="button" data-tab="theme" class="nav-tab active px-4 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer transition" style="border-radius: var(--radius-elem); border: 1px solid var(--border-soft);">
+        1. ตั้งค่าสีและธีม (สว่าง / มืด)
+      </button>
+      <button type="button" data-tab="dashboard" class="nav-tab px-4 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer transition dw-btn-secondary">
+        2. แดชบอร์ดยอดขายและเป้ารายเดือน
+      </button>
+      <button type="button" data-tab="review" class="nav-tab px-4 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer transition dw-btn-secondary">
+        3. ตรวจสอบรายการสั่งซื้อ (Order Review)
+      </button>
+      <button type="button" data-tab="forms" class="nav-tab px-4 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer transition dw-btn-secondary">
+        4. ตัวอย่าง Form Input ทุกแบบ
+      </button>
+    </nav>
+  </header>
+
+  <!-- พื้นที่เนื้อหาหลัก -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
+    <!-- TAB 1: ตั้งค่าสีและธีม -->
+    <section id="tab-theme" class="tab-panel grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- คอลัมน์ซ้าย: ควบคุมธีม สี และความนุ่ม -->
+      <div class="lg:col-span-7 dw-card dw-stacked p-5 sm:p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold">ปรับแต่งชุดสีหลักและโหมดการแสดงผล</h2>
+            <p class="text-xs sm:text-sm" style="color: var(--text-muted);">
+              เลือกเฉดสีจากชุดสี `--brand-50` ถึง `--brand-950` ความโค้งมน และระดับแสงเงาได้ทันที
+            </p>
+          </div>
+          <button id="resetThemeBtn" type="button" class="dw-btn-secondary px-3 py-1.5 text-xs font-semibold cursor-pointer">
+            รีเซ็ตค่าเริ่มต้น
+          </button>
+        </div>
+
+        <div class="dw-cut-rule"></div>
+
+        <!-- ตารางเฉดสี Brand 50 - 950 (สี Primary — ค่าเริ่มต้น --brand-400) -->
+        <div>
+          <div class="flex items-center justify-between mb-2.5 gap-2 flex-wrap">
+            <label class="text-sm font-semibold">สี Primary (--brand-* • ค่าเริ่มต้น --brand-400)</label>
+            <div class="flex items-center gap-2 flex-wrap">
+              <select id="primarySetSelect" aria-label="เลือกชุดสี Primary" class="dw-input px-2.5 py-1 text-xs font-semibold cursor-pointer">
+                <option value="emerald" selected>ชุดสี: เขียวมรกต (Emerald Default)</option>
+                <option value="bhouse">ชุดสี: โกโก้ &amp; กุหลาบ (BHouse Warm)</option>
+                <option value="ocean">ชุดสี: ฟ้าครามน้ำทะเล (Ocean Mint)</option>
+                <option value="honey">ชุดสี: น้ำผึ้งอบอุ่น (Warm Amber)</option>
+                <option value="custom">ชุดสี: กำหนดเอง (Custom Base)</option>
+              </select>
+              <input id="primaryCustomPicker" type="color" value="#50C878" aria-label="เลือกสีฐานชุด Primary" class="w-7 h-7 rounded-md cursor-pointer border border-black/10 bg-transparent" title="เลือกสีฐานเพื่อสร้างชุดสี --brand-50 ถึง --brand-950" />
+              <span id="selectedColorReadout" class="text-xs font-semibold px-2.5 py-1 rounded-full" style="background-color: var(--accent-soft); color: var(--accent);">
+                --brand-400 • #50C878
+              </span>
+            </div>
+          </div>
+          <div id="swatchContainer" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5"></div>
+        </div>
+
+        <!-- การตั้งค่าสี Secondary (--cut-accent) สำหรับตัดขอบและมิติชั้นเชิง -->
+        <div class="dw-subtle p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <label for="secondaryColorPicker" class="block text-sm font-semibold">สี Secondary (--cut-accent • ตัดขอบและมิติ)</label>
+              <span class="text-xs" style="color: var(--text-muted);">ค่าเริ่มต้น --cut-accent (#DFB7A5) ปรับเลือกเฉดสีรองหรือกำหนดรหัสสีเองได้</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="secondaryColorPicker" type="color" value="#DFB7A5" aria-label="เลือกสี Secondary" class="w-9 h-9 rounded-lg cursor-pointer border border-black/10 bg-transparent" />
+              <span id="selectedSecondaryReadout" class="dw-cut-tag text-xs font-semibold px-2.5 py-1">
+                --cut-accent • #DFB7A5
+              </span>
+            </div>
+          </div>
+          <div id="secondarySwatchContainer" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+        </div>
+
+        <!-- การตั้งค่าสีตัวอักษรและขนาดตัวอักษร -->
+        <div class="dw-subtle p-4 space-y-3.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h3 class="text-sm font-semibold">ตั้งค่าสีตัวอักษรและขนาดตัวอักษร (Typography &amp; Text Color)</h3>
+              <p class="text-xs" style="color: var(--text-muted);">ปรับขนาดตัวอักษรทั้งระบบและเลือกสีตัวอักษรหลัก / ตัวอักษรรองได้ทันที</p>
+            </div>
+            <span id="typographyReadout" class="dw-cut-tag text-xs font-semibold px-2.5 py-1">
+              ขนาดมาตรฐาน (16px) • สีตัวอักษรตามธีม
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="dw-card p-3 space-y-1.5">
+              <label for="fontSizeSelect" class="block text-xs font-semibold">ขนาดตัวอักษร (Font Scale)</label>
+              <select id="fontSizeSelect" class="dw-input w-full px-2.5 py-1.5 text-xs sm:text-sm cursor-pointer">
+                <option value="14px|กะทัดรัด (14px)">กะทัดรัด (14px)</option>
+                <option value="16px|มาตรฐาน (16px)" selected>มาตรฐาน (16px • แนะนำ)</option>
+                <option value="18px|อ่านง่ายขึ้น (18px)">อ่านง่ายขึ้น (18px)</option>
+                <option value="20px|ขนาดใหญ่ (20px)">ขนาดใหญ่ (20px)</option>
+              </select>
+            </div>
+
+            <div class="dw-card p-3 space-y-1.5">
+              <label for="primaryTextPicker" class="block text-xs font-semibold">สีตัวอักษรหลัก (--text-primary)</label>
+              <div class="flex items-center gap-2">
+                <input id="primaryTextPicker" type="color" value="#00280E" aria-label="เลือกสีตัวอักษรหลัก" class="w-8 h-8 rounded cursor-pointer border border-black/10 bg-transparent shrink-0" />
+                <span id="primaryTextHex" class="text-xs font-semibold truncate">#00280E</span>
+                <button id="resetTextColorsBtn" type="button" class="ml-auto text-[11px] font-semibold underline cursor-pointer" style="color: var(--accent);">อัตโนมัติ</button>
+              </div>
+            </div>
+
+            <div class="dw-card p-3 space-y-1.5">
+              <label for="secondaryTextPicker" class="block text-xs font-semibold">สีตัวอักษรรอง (--text-secondary)</label>
+              <div class="flex items-center gap-2">
+                <input id="secondaryTextPicker" type="color" value="#005527" aria-label="เลือกสีตัวอักษรรอง" class="w-8 h-8 rounded cursor-pointer border border-black/10 bg-transparent shrink-0" />
+                <span id="secondaryTextHex" class="text-xs font-semibold truncate">#005527</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ตัวเลือกความโค้งมนและแสงเงา -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+          <div class="dw-subtle p-3.5 space-y-2">
+            <label for="radiusSelect" class="block text-xs sm:text-sm font-semibold">ความโค้งมนของขอบ (8px–16px)</label>
+            <select id="radiusSelect" class="dw-input w-full px-3 py-2 text-xs sm:text-sm cursor-pointer">
+              <option value="8px|6px">นุ่มเล็กน้อย (8px / 6px)</option>
+              <option value="12px|9px">โค้งมนสมดุล (12px / 9px)</option>
+              <option value="14px|10px" selected>โค้งมนสบายตา (14px / 10px)</option>
+              <option value="16px|12px">โค้งมนนุ่มละมุน (16px / 12px)</option>
+            </select>
+          </div>
+
+          <div class="dw-subtle p-3.5 space-y-2">
+            <label for="shadowSelect" class="block text-xs sm:text-sm font-semibold">ความนุ่มของแสงเงา (Soft Elevation)</label>
+            <select id="shadowSelect" class="dw-input w-full px-3 py-2 text-xs sm:text-sm cursor-pointer">
+              <option value="soft" selected>เงาฟุ้งนุ่มๆ (แนะนำ — ไม่แข็ง)</option>
+              <option value="gentle">เงาบางเบาละมุน</option>
+              <option value="none">เรียบไม่มีเงา</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- ตัวควบคุมมิติชั้นเชิงและเส้นตัด #DFB7A5 -->
+        <div class="dw-subtle p-3.5 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label for="depthRange" class="text-xs sm:text-sm font-semibold">ระดับมิติชั้นเชิงและระยะยกตัว (3D Depth Lift)</label>
+            <span id="depthReadout" class="dw-cut-tag text-xs font-semibold px-2.5 py-0.5">ระดับ 4px • #DFB7A5</span>
+          </div>
+          <input id="depthRange" type="range" min="0" max="8" step="1" value="4" class="w-full cursor-pointer" style="accent-color: var(--cut-accent);" />
+        </div>
+
+        <div class="pt-2 flex flex-wrap items-center justify-between gap-3">
+          <span id="themeStatusNote" class="text-xs font-medium" style="color: var(--text-secondary);">
+            สถานะ: Primary (--brand-400) &amp; Secondary (--cut-accent) พร้อมใช้งานแบบเรียลไทม์
+          </span>
+          <button id="saveThemeBtn" type="button" class="dw-btn-primary px-5 py-2.5 text-sm font-semibold cursor-pointer">
+            บันทึกการตั้งค่าธีม
+          </button>
+        </div>
+      </div>
+
+      <!-- คอลัมน์ขวา: พรีวิวสดหน้าจอร้าน -->
+      <div class="lg:col-span-5 dw-card dw-stacked p-5 sm:p-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold">พรีวิวสด (Live Preview)</h2>
+            <p class="text-xs" style="color: var(--text-muted);">
+              ตัวอย่างการแสดงผลการ์ดยอดขายและปุ่มกดตามค่าที่เลือก
+            </p>
+          </div>
+          <span id="previewBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full" style="background-color: var(--accent-soft); color: var(--accent);">
+            BR-02 • ม.เกษตร กำแพงแสน
+          </span>
+        </div>
+
+        <div class="dw-cut-rule"></div>
+
+        <div class="dw-subtle p-4 space-y-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wide" style="color: var(--text-secondary);">
+              สรุปยอดขายวันนี้ (เปิดเทอม)
+            </span>
+            <span class="text-xs font-semibold" style="color: var(--accent);">GP เป้าหมาย 49.47%</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div class="dw-card p-3">
+              <div class="text-xs" style="color: var(--text-muted);">ยอดขายวันนี้</div>
+              <div id="previewTodaySales" class="text-lg sm:text-xl font-bold mt-0.5">฿8,920.00</div>
+            </div>
+            <div class="dw-card p-3">
+              <div class="text-xs" style="color: var(--text-muted);">เป้าขายรายวัน</div>
+              <div id="previewDailyTarget" class="text-lg sm:text-xl font-bold mt-0.5">฿11,007.00</div>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs font-medium">
+              <span style="color: var(--text-secondary);">ความคืบหน้าเทียบเป้าวันนี้</span>
+              <span id="previewProgressPct" style="color: var(--accent);">81.0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="previewProgressBar" class="progress-fill" style="width: 81%;"></div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-2.5 pt-1">
+            <button type="button" onclick="showToast('เปิดหน้าตรวจสอบรายการสั่งซื้อเรียบร้อยแล้ว')" class="dw-btn-primary flex-1 py-2.5 px-4 text-xs sm:text-sm font-semibold cursor-pointer">
+              ตรวจสอบรายการสั่งซื้อ
+            </button>
+            <button type="button" onclick="showToast('จำลองพิมพ์ใบทดสอบ 58 มม. (BT-58D) สำเร็จ')" class="dw-btn-secondary py-2.5 px-3.5 text-xs sm:text-sm font-semibold cursor-pointer">
+              ทดสอบพิมพ์
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: แดชบอร์ดยอดขายและเป้ารายเดือน -->
+    <section id="tab-dashboard" class="tab-panel hidden space-y-5">
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="dw-card p-5">
+          <div class="text-xs font-medium" style="color: var(--text-muted);">Target รายวัน (เปิดเทอม 22 วัน/ด.)</div>
+          <div id="kpiDailyTarget" class="text-2xl font-bold mt-1">฿11,007.00</div>
+          <div class="text-xs mt-1.5 font-medium" style="color: var(--accent);">เกณฑ์ราคาเฉลี่ย 65.00 ฿ / บิล</div>
+        </div>
+
+        <div class="dw-card p-5">
+          <div class="text-xs font-medium" style="color: var(--text-muted);">สรุปยอดขายรายวัน (ยืนยันแล้ว)</div>
+          <div id="kpiTodaySales" class="text-2xl font-bold mt-1">฿8,920.00</div>
+          <div id="kpiTodayGap" class="text-xs mt-1.5 font-medium" style="color: var(--text-secondary);">คงเหลืออีก ฿2,087.00 ถึงเป้าวันนี้</div>
+        </div>
+
+        <div class="dw-card p-5">
+          <div class="text-xs font-medium" style="color: var(--text-muted);">เป้าหมายรายเดือน (เปิดเทอม)</div>
+          <div id="kpiMonthlyTarget" class="text-2xl font-bold mt-1">฿242,154.00</div>
+          <div class="text-xs mt-1.5 font-medium" style="color: var(--text-secondary);">จุดคุ้มทุน (BEP) ฿109,213.65 / ด.</div>
+        </div>
+
+        <div class="dw-card p-5">
+          <div class="text-xs font-medium" style="color: var(--text-muted);">ความคืบหน้ารายเดือน</div>
+          <div id="kpiMonthlyActual" class="text-2xl font-bold mt-1">฿164,580.00</div>
+          <div class="progress-track mt-2.5">
+            <div id="kpiMonthlyBar" class="progress-fill" style="width: 68%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="dw-card p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold">ภาพรวมตามฤดูกาลและเงินสำรองช่วงปิดเทอม 2 เดือน</h2>
+            <p class="text-xs sm:text-sm" style="color: var(--text-muted);">
+              รองรับการวางแผนช่วงเปิดเทอมปกติ ซัมเมอร์ และช่วงปิดเทอมที่ร้านหยุดขาย (พ.ย. และ มิ.ย.)
+            </p>
+          </div>
+          <span class="text-xs font-semibold px-3 py-1 rounded-full self-start sm:self-auto" style="background-color: var(--accent-soft); color: var(--accent);">
+            เงินสำรองปิดเทอม 2 เดือน: ฿34,066.66
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="dw-subtle p-4">
+            <div class="text-xs font-semibold" style="color: var(--accent);">เปิดเทอมปกติ (8 เดือน • 22 วัน/ด.)</div>
+            <div class="text-base font-bold mt-1">เป้า ฿11,007.00 / วัน</div>
+            <p class="text-xs mt-1" style="color: var(--text-muted);">Cash OPEX ฿53,000.00/ด. • จำลองเป้ากำไรสุทธิ ฿100,000/ด.</p>
+          </div>
+          <div class="dw-subtle p-4">
+            <div class="text-xs font-semibold" style="color: var(--text-secondary);">ซัมเมอร์ (2 เดือน • 20 วัน/ด.)</div>
+            <div class="text-base font-bold mt-1">เป้า ฿3,522.24 / วัน</div>
+            <p class="text-xs mt-1" style="color: var(--text-muted);">Cash OPEX ฿33,000.00/ด. • BEP รวมค่าเสื่อม ฿68,789.10/ด.</p>
+          </div>
+          <div class="dw-subtle p-4">
+            <div class="text-xs font-semibold" style="color: var(--text-secondary);">ปิดเทอมหยุดขาย (2 เดือน • พ.ย. &amp; มิ.ย.)</div>
+            <div class="text-base font-bold mt-1">ยอดขาย ฿0.00 / วัน</div>
+            <p class="text-xs mt-1" style="color: var(--text-muted);">ค่าใช้จ่ายคงที่ ฿16,000.00/ด. (+ค่าเสื่อม ฿1,033.33/ด.)</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: ตรวจสอบรายการสั่งซื้อ -->
+    <section id="tab-review" class="tab-panel hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-7 dw-card p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold">ตรวจสอบรายการสั่งซื้อก่อนยืนยัน (Order Review)</h2>
+            <p class="text-xs sm:text-sm" style="color: var(--text-muted);">
+              ปรับจำนวน ใส่หมายเหตุพิเศษ หรือลบรายการ เพื่อคำนวณยอดสุทธิแบบเรียลไทม์
+            </p>
+          </div>
+          <span class="text-xs font-semibold px-2.5 py-1 rounded-full" style="background-color: var(--accent-soft); color: var(--accent);">
+            เลขที่บิล ORD-DW-0001
+          </span>
+        </div>
+
+        <div id="orderItemsList" class="space-y-3"></div>
+      </div>
+
+      <div class="lg:col-span-5 dw-card p-5 sm:p-6 space-y-4">
+        <h2 class="text-base sm:text-lg font-bold">สรุปยอดและวิธีชำระเงิน</h2>
+
+        <div class="space-y-3">
+          <div>
+            <label for="discountInput" class="block text-xs font-semibold mb-1">ส่วนลดพิเศษ (บาท)</label>
+            <input id="discountInput" type="number" min="0" step="1" value="0" class="dw-input w-full px-3 py-2 text-sm" />
+          </div>
+
+          <div>
+            <label for="promoSelect" class="block text-xs font-semibold mb-1">แพ็กเกจ / โปรโมชั่น</label>
+            <select id="promoSelect" class="dw-input w-full px-3 py-2 text-sm cursor-pointer">
+              <option value="0" selected>ไม่ใช้แพ็กเกจ / โปรโมชั่น (0 ฿)</option>
+              <option value="20">PK-01 Fresh Bar Pass — ลดเพิ่ม 20 ฿</option>
+              <option value="30">PK-02 Fit &amp; Protein Pass — ลดเพิ่ม 30 ฿</option>
+              <option value="25">PK-03 โปรโมชั่นผูกปิ่นโต — ลดเพิ่ม 25 ฿</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="paymentMethodSelect" class="block text-xs font-semibold mb-1">วิธีชำระเงิน</label>
+            <select id="paymentMethodSelect" class="dw-input w-full px-3 py-2 text-sm cursor-pointer">
+              <option value="PROMPTPAY_TRANSFER" selected>QR พร้อมเพย์ / โอนเงินเข้าบัญชีสาขา</option>
+              <option value="CASH">เงินสดหน้าสาขา</option>
+              <option value="PACKAGE_PASS">หักสิทธิ์แพ็กเกจ / ผูกปิ่นโต</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="dw-subtle p-4 space-y-2 text-sm">
+          <div class="flex justify-between">
+            <span style="color: var(--text-muted);">ยอดรวมรายการ (SUBTOTAL)</span>
+            <span id="sumSubtotal" class="font-semibold">฿0.00</span>
+          </div>
+          <div class="flex justify-between">
+            <span style="color: var(--text-muted);">ส่วนลด (DISCOUNT)</span>
+            <span id="sumDiscount" class="font-semibold">-฿0.00</span>
+          </div>
+          <div class="flex justify-between">
+            <span style="color: var(--text-muted);">แพ็กเกจ/โปรโมชั่น (PKG_PROMO)</span>
+            <span id="sumPromo" class="font-semibold">-฿0.00</span>
+          </div>
+          <div class="border-t pt-2.5 flex justify-between items-center text-base font-bold" style="border-color: var(--border-soft);">
+            <span>ยอดสุทธิที่ต้องชำระ (NET_TOTAL)</span>
+            <span id="sumNetTotal" style="color: var(--accent);">฿0.00</span>
+          </div>
+        </div>
+
+        <button id="confirmOrderBtn" type="button" class="dw-btn-primary w-full py-3 px-4 text-sm font-bold cursor-pointer">
+          ยืนยันรายการสั่งซื้อ
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 4: ตัวอย่าง Form Input ทุกแบบ -->
+    <section id="tab-forms" class="tab-panel hidden space-y-6">
+      <div class="dw-card dw-stacked p-5 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-base sm:text-lg font-bold">คลังตัวอย่าง Form Input ครบทุกประเภท (Form Controls Showcase)</h2>
+              <span class="dw-cut-tag text-xs font-semibold px-2.5 py-0.5">ปรับตามธีม &amp; ขนาดตัวอักษรอัตโนมัติ</span>
+            </div>
+            <p class="text-xs sm:text-sm mt-1" style="color: var(--text-muted);">
+              รวมรูปแบบช่องกรอกข้อมูลมาตรฐานและเฉพาะทางสำหรับระบบ POS, สต็อก, สมาชิก และตั้งค่าร้าน DailyWell
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="fillDemoFormBtn" class="dw-btn-secondary px-3.5 py-2 text-xs font-semibold cursor-pointer">
+              เติมข้อมูลตัวอย่าง
+            </button>
+            <button type="button" id="resetDemoFormBtn" class="dw-btn-secondary px-3.5 py-2 text-xs font-semibold cursor-pointer">
+              ล้างฟอร์ม
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <form id="showcaseForm" class="grid grid-cols-1 lg:grid-cols-12 gap-6" novalidate>
+        <!-- คอลัมน์ซ้าย: Text, Number, Search, PIN, Select, Date/Time, Textarea -->
+        <div class="lg:col-span-7 dw-card p-5 sm:p-6 space-y-5">
+          <h3 class="text-sm sm:text-base font-bold flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full" style="background-color: var(--accent);"></span>
+            1. ช่องกรอกข้อความ ตัวเลข ค้นหา และตัวเลือก (Text, Numeric &amp; Selection)
+          </h3>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- Text Input -->
+            <div class="space-y-1.5">
+              <label for="inpMenuName" class="block text-xs sm:text-sm font-semibold">
+                Text Input — ชื่อเมนู / สินค้า <span style="color: #dc2626;">*</span>
+              </label>
+              <input id="inpMenuName" type="text" placeholder="เช่น ไอศกรีมโฮมเมดรสเสาวรส" class="dw-input w-full px-3 py-2 text-sm" required />
+              <p class="text-[11px]" style="color: var(--text-muted);">รองรับภาษาไทย อังกฤษ และตัวเลข</p>
+            </div>
+
+            <!-- Search Input with Clear Button -->
+            <div class="space-y-1.5">
+              <label for="inpSearch" class="block text-xs sm:text-sm font-semibold">Search Input — ค้นหารหัสหรือเบอร์สมาชิก</label>
+              <div class="relative">
+                <span class="absolute inset-y-0 left-3 flex items-center pointer-events-none text-xs" style="color: var(--text-muted);">🔍</span>
+                <input id="inpSearch" type="search" placeholder="ค้นหา MNU-001 หรือ 082-921-xxxx" class="dw-input w-full pl-8 pr-8 py-2 text-sm" />
+                <button type="button" id="clearSearchBtn" aria-label="ล้างคำค้นหา" class="absolute inset-y-0 right-2.5 flex items-center text-xs font-bold cursor-pointer" style="color: var(--text-muted);">✕</button>
+              </div>
+              <p class="text-[11px]" style="color: var(--text-muted);">รองรับเครื่องสแกนบาร์โค้ดและค้นหาด่วน</p>
+            </div>
+
+            <!-- Currency / Number Input with Prefix & Suffix -->
+            <div class="space-y-1.5">
+              <label for="inpPrice" class="block text-xs sm:text-sm font-semibold">Currency / Number — ราคาขายปลีก</label>
+              <div class="relative flex items-center">
+                <span class="absolute left-3 text-sm font-bold" style="color: var(--accent);">฿</span>
+                <input id="inpPrice" type="number" min="0" step="0.5" value="65.00" class="dw-input w-full pl-7 pr-14 py-2 text-sm font-semibold text-right" />
+                <span class="absolute right-3 text-xs" style="color: var(--text-muted);">บาท</span>
+              </div>
+              <p class="text-[11px]" style="color: var(--text-muted);">เกณฑ์มาตรฐานเฉลี่ย ฿65.00 (GP% 49.47%)</p>
+            </div>
+
+            <!-- Stepper Quantity Input -->
+            <div class="space-y-1.5">
+              <label for="inpQtyStepper" class="block text-xs sm:text-sm font-semibold">Quantity Stepper — จำนวนสต็อกตั้งต้น</label>
+              <div class="flex items-center gap-1.5">
+                <button type="button" id="qtyDecBtn" class="dw-btn-secondary w-10 h-10 text-base font-bold cursor-pointer shrink-0">−</button>
+                <input id="inpQtyStepper" type="number" min="1" max="999" value="24" class="dw-input w-full py-2 text-sm font-bold text-center" />
+                <button type="button" id="qtyIncBtn" class="dw-btn-secondary w-10 h-10 text-base font-bold cursor-pointer shrink-0">+</button>
+              </div>
+              <p class="text-[11px]" style="color: var(--text-muted);">ปรับเพิ่ม/ลดทีละ 1 หน่วยสำหรับหน้าจอสัมผัส</p>
+            </div>
+
+            <!-- Password / PIN Input with Show/Hide Toggle -->
+            <div class="space-y-1.5">
+              <label for="inpPin" class="block text-xs sm:text-sm font-semibold">Password / Staff PIN — รหัสผ่านสลับกะ</label>
+              <div class="relative flex items-center">
+                <input id="inpPin" type="password" maxlength="6" value="123456" placeholder="กรอก PIN 4–6 หลัก" class="dw-input w-full pl-3 pr-14 py-2 text-sm tracking-widest" />
+                <button type="button" id="togglePinBtn" class="absolute right-2.5 text-xs font-semibold px-2 py-0.5 rounded cursor-pointer" style="background-color: var(--accent-soft); color: var(--accent);">แสดง</button>
+              </div>
+              <p class="text-[11px]" style="color: var(--text-muted);">ใช้ยืนยันตัวตนพนักงานหน้าเครื่อง POS</p>
+            </div>
+
+            <!-- Select Dropdown -->
+            <div class="space-y-1.5">
+              <label for="inpCategory" class="block text-xs sm:text-sm font-semibold">Select Dropdown — หมวดหมู่เมนู</label>
+              <select id="inpCategory" class="dw-input w-full px-3 py-2 text-sm cursor-pointer">
+                <option value="ICE_CREAM">ไอศกรีมโฮมเมดตามฤดูกาล</option>
+                <option value="COFFEE">กาแฟสด (Specialty &amp; House Blend)</option>
+                <option value="FLOWER_TEA">ชาดอกไม้ &amp; เครื่องดื่มสมุนไพร</option>
+                <option value="SALAD_DRESSING">น้ำสลัด / น้ำจิ้มโฮมเมด (@ 59 ฿)</option>
+              </select>
+              <p class="text-[11px]" style="color: var(--text-muted);">เชื่อมกับโครงสร้าง 10 หมวดหมู่ (79 SKUs)</p>
+            </div>
+
+            <!-- Date Picker -->
+            <div class="space-y-1.5">
+              <label for="inpDate" class="block text-xs sm:text-sm font-semibold">Date Input — วันที่เริ่มรอบขาย / โปรโมชั่น</label>
+              <input id="inpDate" type="date" value="2026-12-04" class="dw-input w-full px-3 py-2 text-sm cursor-pointer" />
+            </div>
+
+            <!-- Time Picker -->
+            <div class="space-y-1.5">
+              <label for="inpTime" class="block text-xs sm:text-sm font-semibold">Time Input — เวลาเปิดรับออเดอร์</label>
+              <input id="inpTime" type="time" value="10:00" class="dw-input w-full px-3 py-2 text-sm cursor-pointer" />
+            </div>
+          </div>
+
+          <!-- Image Path URL Input (ตามกฎ VAL-34 / VAL-35) -->
+          <div class="space-y-1.5">
+            <label for="inpImageUrl" class="block text-xs sm:text-sm font-semibold">
+              URL Input — ลิงก์รูปภาพสินค้า (Path URL เท่านั้น ตามกฎ VAL-34)
+            </label>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input id="inpImageUrl" type="url" value="https://placehold.co/120x120/E4FFEA/00280E?text=DailyWell" placeholder="https://cdn.dailywell.app/menus/mnu-001.webp" class="dw-input flex-1 px-3 py-2 text-sm" />
+              <div class="flex items-center gap-2 shrink-0">
+                <img id="imgUrlPreview" src="https://placehold.co/120x120/E4FFEA/00280E?text=DailyWell" onerror="this.src='https://placehold.co/120x120/DFB7A5/00280E?text=No+Image'" alt="ตัวอย่างรูปสินค้า" class="w-10 h-10 object-cover border" style="border-radius: var(--radius-elem); border-color: var(--border-soft);" />
+                <span class="text-[11px]" style="color: var(--text-muted);">พรีวิวรูป</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Textarea with Character Counter -->
+          <div class="space-y-1.5">
+            <div class="flex justify-between items-center">
+              <label for="inpNotes" class="block text-xs sm:text-sm font-semibold">Textarea — คำอธิบายเมนู / หมายเหตุเตรียมวัตถุดิบ</label>
+              <span id="notesCharCount" class="text-[11px] font-medium" style="color: var(--text-muted);">0 / 160 ตัวอักษร</span>
+            </div>
+            <textarea id="inpNotes" rows="3" maxlength="160" placeholder="ระบุรายละเอียดส่วนผสม ความหวาน หรือคำแนะนำการเสิร์ฟ..." class="dw-input w-full px-3 py-2 text-sm resize-y"></textarea>
+          </div>
+        </div>
+
+        <!-- คอลัมน์ขวา: Radio Cards, Checkboxes, Toggle Switches, Range Slider, Validation States -->
+        <div class="lg:col-span-5 space-y-6">
+          <div class="dw-card p-5 sm:p-6 space-y-5">
+            <h3 class="text-sm sm:text-base font-bold flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full" style="background-color: var(--cut-accent);"></span>
+              2. ตัวเลือกแบบติ๊ก สวิตช์ และแถบเลื่อน (Choice &amp; Toggles)
+            </h3>
+
+            <!-- Radio Card Group -->
+            <div class="space-y-2">
+              <span class="block text-xs sm:text-sm font-semibold">Radio Group — รูปแบบภาชนะเสิร์ฟ (Serving Unit)</span>
+              <div class="grid grid-cols-3 gap-2">
+                <label class="dw-subtle p-2.5 flex items-center gap-2 cursor-pointer">
+                  <input type="radio" name="servingUnit" value="BOX" checked style="accent-color: var(--accent);" class="w-4 h-4 cursor-pointer" />
+                  <span class="text-xs font-semibold">กล่อง (Box)</span>
+                </label>
+                <label class="dw-subtle p-2.5 flex items-center gap-2 cursor-pointer">
+                  <input type="radio" name="servingUnit" value="CUP" style="accent-color: var(--accent);" class="w-4 h-4 cursor-pointer" />
+                  <span class="text-xs font-semibold">แก้ว (Cup)</span>
+                </label>
+                <label class="dw-subtle p-2.5 flex items-center gap-2 cursor-pointer">
+                  <input type="radio" name="servingUnit" value="BOTTLE" style="accent-color: var(--accent);" class="w-4 h-4 cursor-pointer" />
+                  <span class="text-xs font-semibold">ขวด (Bottle)</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Checkbox Group -->
+            <div class="space-y-2">
+              <span class="block text-xs sm:text-sm font-semibold">Checkbox Group — ช่องทางการขายที่เปิดใช้งาน</span>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label class="dw-subtle p-2.5 flex items-center gap-2.5 cursor-pointer">
+                  <input type="checkbox" name="channels" value="POS" checked style="accent-color: var(--accent);" class="w-4 h-4 rounded cursor-pointer" />
+                  <span class="text-xs font-medium">หน้าร้าน POS (BR-01 / BR-02)</span>
+                </label>
+                <label class="dw-subtle p-2.5 flex items-center gap-2.5 cursor-pointer">
+                  <input type="checkbox" name="channels" value="LIFF" checked style="accent-color: var(--accent);" class="w-4 h-4 rounded cursor-pointer" />
+                  <span class="text-xs font-medium">สั่งล่วงหน้า LINE LIFF</span>
+                </label>
+                <label class="dw-subtle p-2.5 flex items-center gap-2.5 cursor-pointer">
+                  <input type="checkbox" name="channels" value="LINEMAN" style="accent-color: var(--accent);" class="w-4 h-4 rounded cursor-pointer" />
+                  <span class="text-xs font-medium">LINE MAN วงใน</span>
+                </label>
+                <label class="dw-subtle p-2.5 flex items-center gap-2.5 cursor-pointer">
+                  <input type="checkbox" name="channels" value="GRAB" style="accent-color: var(--accent);" class="w-4 h-4 rounded cursor-pointer" />
+                  <span class="text-xs font-medium">GrabFood</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Toggle Switches -->
+            <div class="space-y-2.5">
+              <span class="block text-xs sm:text-sm font-semibold">Toggle Switch — การตั้งค่าสถานะอัตโนมัติ</span>
+              <div class="dw-subtle p-3 flex items-center justify-between gap-3">
+                <div>
+                  <div class="text-xs font-bold">ตัดสต็อกวัตถุดิบ BOM อัตโนมัติ</div>
+                  <div class="text-[11px]" style="color: var(--text-muted);">หักยอดคงเหลือทันทีเมื่อยืนยันบิล</div>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                  <input id="togAutoStock" type="checkbox" checked class="sr-only peer" />
+                  <div class="w-11 h-6 rounded-full transition-colors peer-checked:bg-[var(--accent)] bg-black/20 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5 shadow-sm"></div>
+                </label>
+              </div>
+
+              <div class="dw-subtle p-3 flex items-center justify-between gap-3">
+                <div>
+                  <div class="text-xs font-bold">เปิดเสียงแจ้งเตือนเงินโอนเข้า (2 โทน)</div>
+                  <div class="text-[11px]" style="color: var(--text-muted);">แจ้งเตือนทันทีเมื่อรับยอด QR พร้อมเพย์</div>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                  <input id="togTransferSound" type="checkbox" checked class="sr-only peer" />
+                  <div class="w-11 h-6 rounded-full transition-colors peer-checked:bg-[var(--accent)] bg-black/20 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5 shadow-sm"></div>
+                </label>
+              </div>
+            </div>
+
+            <!-- Range Slider -->
+            <div class="dw-subtle p-3.5 space-y-2">
+              <div class="flex items-center justify-between">
+                <label for="inpYieldRange" class="text-xs font-bold">Range Slider — อัตรา % Yield วัตถุดิบ (VAL-07)</label>
+                <span id="yieldRangeReadout" class="dw-cut-tag text-xs font-bold px-2 py-0.5">92%</span>
+              </div>
+              <input id="inpYieldRange" type="range" min="1" max="100" value="92" class="w-full cursor-pointer" style="accent-color: var(--accent);" />
+              <div class="flex justify-between text-[10px]" style="color: var(--text-muted);">
+                <span>1% (ต่ำสุด)</span>
+                <span>เกณฑ์แนะนำ 85%–100%</span>
+                <span>100%</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Validation States Showcase -->
+          <div class="dw-card p-5 sm:p-6 space-y-4">
+            <h3 class="text-sm sm:text-base font-bold flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full" style="background-color: var(--accent);"></span>
+              3. สถานะการตรวจสอบข้อมูล (Validation &amp; Disabled States)
+            </h3>
+
+            <div class="space-y-3">
+              <!-- Valid State -->
+              <div class="space-y-1">
+                <label for="inpValidDemo" class="block text-xs font-semibold">สถานะผ่านเกณฑ์ (Valid / Verified)</label>
+                <div class="relative">
+                  <input id="inpValidDemo" type="text" value="GP% 52.30% (สูงกว่าเกณฑ์ 49.47%)" readonly class="dw-input w-full pl-3 pr-8 py-2 text-xs font-semibold" style="border-color: var(--accent); background-color: var(--accent-soft);" />
+                  <span class="absolute inset-y-0 right-3 flex items-center text-xs font-bold" style="color: var(--accent);">✓</span>
+                </div>
+              </div>
+
+              <!-- Error State -->
+              <div class="space-y-1">
+                <label for="inpErrorDemo" class="block text-xs font-semibold">สถานะแจ้งเตือนข้อผิดพลาด (Error / VAL-05)</label>
+                <input id="inpErrorDemo" type="text" value="-15.00" class="dw-input w-full px-3 py-2 text-xs font-semibold" style="border-color: #dc2626; box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);" />
+                <p class="text-[11px] font-medium" style="color: #dc2626;">✕ ราคาขายและต้นทุนต้องเป็นตัวเลขที่ไม่ติดลบ (&gt;= 0)</p>
+              </div>
+
+              <!-- Disabled State -->
+              <div class="space-y-1">
+                <label for="inpDisabledDemo" class="block text-xs font-semibold" style="color: var(--text-muted);">สถานะปิดการแก้ไข (Read-Only / Disabled)</label>
+                <input id="inpDisabledDemo" type="text" value="PLN-BHOUSE-ALL (สิทธิ์ SUPER_ADMIN เท่านั้น)" disabled class="dw-input w-full px-3 py-2 text-xs opacity-60 cursor-not-allowed" style="background-color: var(--bg-subtle);" />
+              </div>
+            </div>
+
+            <div class="dw-cut-rule"></div>
+
+            <button type="submit" class="dw-btn-primary w-full py-2.5 px-4 text-sm font-bold cursor-pointer">
+              ทดสอบส่งข้อมูลฟอร์ม (Validate &amp; Preview JSON)
+            </button>
+            <pre id="formOutputPreview" class="hidden dw-subtle p-3 text-[11px] overflow-x-auto whitespace-pre-wrap"></pre>
+          </div>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <script>
+    const primaryPresets = {
+      emerald: {
+        name: "เขียวมรกต (Emerald Default)",
+        scale: [
+          { code: "--brand-50", hex: "#E4FFEA", label: "มิ้นต์อ่อนสุด" },
+          { code: "--brand-100", hex: "#CDFAD7", label: "มิ้นต์ละมุน" },
+          { code: "--brand-200", hex: "#AFEEBE", label: "เขียวพาสเทล" },
+          { code: "--brand-300", hex: "#84DE9D", label: "ใบไม้อ่อน" },
+          { code: "--brand-400", hex: "#50C878", label: "มรกตสดใส (Default)" },
+          { code: "--brand-500", hex: "#34A85E", label: "เขียวหลักกลาง" },
+          { code: "--brand-600", hex: "#108A46", label: "เขียวเข้มหลัก" },
+          { code: "--brand-700", hex: "#006E34", label: "ป่าไม้เข้ม" },
+          { code: "--brand-800", hex: "#005527", label: "สนเข้ม" },
+          { code: "--brand-900", hex: "#003D19", label: "เขียวลึก" },
+          { code: "--brand-950", hex: "#00280E", label: "เขียวเข้มสุด" }
+        ]
+      },
+      bhouse: {
+        name: "โกโก้ & กุหลาบ (BHouse Warm)",
+        scale: [
+          { code: "--brand-50", hex: "#FFFAF6", label: "ครีมอุ่นสุด" },
+          { code: "--brand-100", hex: "#F9EAE3", label: "ครีมกุหลาบ" },
+          { code: "--brand-200", hex: "#F2C8C4", label: "ชมพูบลัช" },
+          { code: "--brand-300", hex: "#D78C9C", label: "โรสซอฟต์" },
+          { code: "--brand-400", hex: "#B97A82", label: "ดัสตี้โรส (Default)" },
+          { code: "--brand-500", hex: "#A56D76", label: "กุหลาบเข้ม" },
+          { code: "--brand-600", hex: "#8C6260", label: "โกโก้อุ่น" },
+          { code: "--brand-700", hex: "#795B57", label: "โกโก้หลัก" },
+          { code: "--brand-800", hex: "#664D49", label: "เอสเพรสโซกลาง" },
+          { code: "--brand-900", hex: "#594541", label: "เอสเพรสโซเข้ม" },
+          { code: "--brand-950", hex: "#3D2E2B", label: "ดาร์กโกโก้" }
+        ]
+      },
+      ocean: {
+        name: "ฟ้าครามน้ำทะเล (Ocean Mint)",
+        scale: [
+          { code: "--brand-50", hex: "#ECFEFF", label: "ฟ้าไอซ์อ่อน" },
+          { code: "--brand-100", hex: "#CFFAFE", label: "ฟ้าละมุน" },
+          { code: "--brand-200", hex: "#A5F3FC", label: "ฟ้าพาสเทล" },
+          { code: "--brand-300", hex: "#67E8F9", label: "ฟ้าสว่าง" },
+          { code: "--brand-400", hex: "#22D3EE", label: "ครามสดใส (Default)" },
+          { code: "--brand-500", hex: "#06B6D4", label: "ไซแอนหลัก" },
+          { code: "--brand-600", hex: "#0891B2", label: "ครามเข้ม" },
+          { code: "--brand-700", hex: "#0E7490", label: "น้ำทะเลลึก" },
+          { code: "--brand-800", hex: "#155E75", label: "กรมท่าอมเขียว" },
+          { code: "--brand-900", hex: "#164E63", label: "ดีปโอเชียน" },
+          { code: "--brand-950", hex: "#083344", label: "มิดไนท์คราม" }
+        ]
+      },
+      honey: {
+        name: "น้ำผึ้งอบอุ่น (Warm Amber)",
+        scale: [
+          { code: "--brand-50", hex: "#FFFBEB", label: "ครีมน้ำผึ้ง" },
+          { code: "--brand-100", hex: "#FEF3C7", label: "เหลืองนวล" },
+          { code: "--brand-200", hex: "#FDE68A", label: "วานิลลาทอง" },
+          { code: "--brand-300", hex: "#FCD34D", label: "น้ำผึ้งอ่อน" },
+          { code: "--brand-400", hex: "#FBBF24", label: "ทองอบอุ่น (Default)" },
+          { code: "--brand-500", hex: "#F59E0B", label: "อำพันหลัก" },
+          { code: "--brand-600", hex: "#D97706", label: "คาราเมลเข้ม" },
+          { code: "--brand-700", hex: "#B45309", label: "น้ำตาลไหม้" },
+          { code: "--brand-800", hex: "#92400E", label: "คั่วกลาง" },
+          { code: "--brand-900", hex: "#78350F", label: "คั่วเข้ม" },
+          { code: "--brand-950", hex: "#451A03", label: "เอสเพรสโซทอง" }
+        ]
+      }
+    };
+
+    let brandScale = [...primaryPresets.emerald.scale];
+    let activePrimarySet = "emerald";
+
+    const secondaryScale = [
+      { code: "--cut-accent", hex: "#DFB7A5", label: "น้ำตาลครีมละมุน (Default)" },
+      { code: "--cut-warm-latte", hex: "#E7C5B5", label: "ลาเต้นวลอ่อน" },
+      { code: "--cut-caramel-soft", hex: "#D4A38C", label: "คาราเมลนุ่ม" },
+      { code: "--cut-cocoa-trim", hex: "#C28B72", label: "โกโก้ตัดขอบ" }
+    ];
+
+    const branchStats = {
+      "BR-02": {
+        name: "BR-02 • ม.เกษตร กำแพงแสน",
+        dailyTarget: 11007.0,
+        todaySales: 8920.0,
+        monthlyTarget: 242154.0,
+        monthlyActual: 164580.0
+      },
+      "BR-01": {
+        name: "BR-01 • อ.เมืองสุพรรณบุรี",
+        dailyTarget: 11007.0,
+        todaySales: 7640.0,
+        monthlyTarget: 242154.0,
+        monthlyActual: 149200.0
+      },
+      "ALL": {
+        name: "รวมทุกสาขา (BR-01 + BR-02)",
+        dailyTarget: 22014.0,
+        todaySales: 16560.0,
+        monthlyTarget: 484308.0,
+        monthlyActual: 313780.0
+      }
+    };
+
+    let orderLines = [
+      {
+        id: "MNU-001",
+        name: "สลัดบาร์ชุดเริ่มต้น",
+        unitLabel: "กล่อง",
+        price: 65,
+        qty: 1,
+        note: "แยกน้ำสลัด ไม่ใส่ผักชี"
+      },
+      {
+        id: "MNU-014",
+        name: "น้ำสลัดซีซาร์โฮมเมด",
+        unitLabel: "ขวด",
+        price: 59,
+        qty: 1,
+        note: "แช่เย็นจัด"
+      }
+    ];
+
+    let activeTheme = "light";
+    let activeHex = "#50C878";
+    let activeCode = "--brand-400";
+    let activeSecondaryHex = "#DFB7A5";
+    let activeSecondaryCode = "--cut-accent";
+    let activeFontSizeLabel = "มาตรฐาน (16px)";
+    let customPrimaryTextHex = null;
+    let customSecondaryTextHex = null;
+
+    function formatBaht(num) {
+      return "฿" + Number(num || 0).toLocaleString("th-TH", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    function shouldUseDarkText(hex) {
+      if (activeTheme === "dark") {
+        return false;
+      }
+      const clean = hex.replace("#", "");
+      const r = parseInt(clean.slice(0, 2), 16);
+      const g = parseInt(clean.slice(2, 4), 16);
+      const b = parseInt(clean.slice(4, 6), 16);
+      const yiq = (r * 299 + g * 587 + b * 114) / 1000;
+      return yiq >= 150;
+    }
+
+    let toastTimer = null;
+    function showToast(message) {
+      const banner = document.getElementById("toastBanner");
+      const textEl = document.getElementById("toastText");
+      if (!banner || !textEl) return;
+      textEl.textContent = message;
+      banner.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        banner.classList.add("hidden");
+      }, 3200);
+    }
+
+    function applyThemeMode(mode) {
+      activeTheme = mode;
+      document.documentElement.setAttribute("data-theme", mode);
+
+      const lightStyle = mode === "light"
+        ? "background-color: var(--accent); color: var(--on-accent);"
+        : "background-color: transparent; color: var(--text-secondary);";
+      const darkStyle = mode === "dark"
+        ? "background-color: var(--accent); color: var(--on-accent);"
+        : "background-color: transparent; color: var(--text-secondary);";
+
+      const themeLightBtn = document.getElementById("themeLightBtn");
+      const themeDarkBtn = document.getElementById("themeDarkBtn");
+      if (themeLightBtn) themeLightBtn.style.cssText = lightStyle;
+      if (themeDarkBtn) themeDarkBtn.style.cssText = darkStyle;
+
+      applyBrandAccent(activeCode, activeHex);
+      applySecondaryAccent(activeSecondaryCode, activeSecondaryHex);
+      syncTextColorsWithTheme();
+      const shadowSelect = document.getElementById("shadowSelect");
+      if (shadowSelect) applyShadowStyle(shadowSelect.value);
+    }
+
+    function syncTextColorsWithTheme() {
+      const root = document.documentElement;
+      const pPicker = document.getElementById("primaryTextPicker");
+      const sPicker = document.getElementById("secondaryTextPicker");
+      const pHexLabel = document.getElementById("primaryTextHex");
+      const sHexLabel = document.getElementById("secondaryTextHex");
+
+      if (customPrimaryTextHex) {
+        root.style.setProperty("--text-primary", customPrimaryTextHex);
+        if (pPicker) pPicker.value = customPrimaryTextHex;
+        if (pHexLabel) pHexLabel.textContent = customPrimaryTextHex;
+      } else {
+        root.style.removeProperty("--text-primary");
+        const defaultPrimary = activeTheme === "dark"
+          ? (brandScale.find((s) => s.code === "--brand-50")?.hex || "#E4FFEA")
+          : (brandScale.find((s) => s.code === "--brand-950")?.hex || "#00280E");
+        if (pPicker) pPicker.value = defaultPrimary;
+        if (pHexLabel) pHexLabel.textContent = defaultPrimary;
+      }
+
+      if (customSecondaryTextHex) {
+        root.style.setProperty("--text-secondary", customSecondaryTextHex);
+        if (sPicker) sPicker.value = customSecondaryTextHex;
+        if (sHexLabel) sHexLabel.textContent = customSecondaryTextHex;
+      } else {
+        root.style.removeProperty("--text-secondary");
+        const defaultSecondary = activeTheme === "dark"
+          ? (brandScale.find((s) => s.code === "--brand-200")?.hex || "#AFEEBE")
+          : (brandScale.find((s) => s.code === "--brand-800")?.hex || "#005527");
+        if (sPicker) sPicker.value = defaultSecondary;
+        if (sHexLabel) sHexLabel.textContent = defaultSecondary;
+      }
+
+      updateTypographyReadout();
+    }
+
+    function applyFontSizeSetting(valuePair) {
+      const [sizePx, label] = valuePair.split("|");
+      activeFontSizeLabel = label || sizePx;
+      document.documentElement.style.setProperty("--base-font-size", sizePx);
+      updateTypographyReadout();
+    }
+
+    function updateTypographyReadout() {
+      const readout = document.getElementById("typographyReadout");
+      if (!readout) return;
+      const colorModeText = (customPrimaryTextHex || customSecondaryTextHex)
+        ? "สีตัวอักษรกำหนดเอง"
+        : "สีตัวอักษรตามธีม";
+      readout.textContent = `${activeFontSizeLabel} • ${colorModeText}`;
+    }
+
+    function applyBrandAccent(code, hex) {
+      activeCode = code;
+      activeHex = hex;
+      const root = document.documentElement;
+      root.style.setProperty("--brand-400", hex);
+      root.style.setProperty("--accent", hex);
+      root.style.setProperty("--on-accent", shouldUseDarkText(hex) ? "#00280E" : "#FFFFFF");
+
+      const readout = document.getElementById("selectedColorReadout");
+      if (readout) readout.textContent = `${code} • ${hex}`;
+      document.querySelectorAll(".swatch-card").forEach((el) => {
+        el.classList.toggle("selected", el.dataset.code === code);
+      });
+    }
+
+    function hexToRgba(hex, alpha) {
+      const clean = (hex || "#DFB7A5").replace("#", "");
+      const r = parseInt(clean.slice(0, 2), 16) || 223;
+      const g = parseInt(clean.slice(2, 4), 16) || 183;
+      const b = parseInt(clean.slice(4, 6), 16) || 165;
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    function applySecondaryAccent(code, hex) {
+      const normalizedHex = (hex || "#DFB7A5").toUpperCase();
+      activeSecondaryCode = code;
+      activeSecondaryHex = normalizedHex;
+      const root = document.documentElement;
+      root.style.setProperty("--cut-accent", normalizedHex);
+      root.style.setProperty("--cut-soft", hexToRgba(normalizedHex, 0.24));
+      root.style.setProperty("--cut-border", hexToRgba(normalizedHex, 0.55));
+      root.style.setProperty("--brown-shadow-soft", hexToRgba(normalizedHex, 0.26));
+      root.style.setProperty("--brown-shadow-faint", hexToRgba(normalizedHex, 0.14));
+
+      const picker = document.getElementById("secondaryColorPicker");
+      if (picker && picker.value.toUpperCase() !== normalizedHex) {
+        picker.value = normalizedHex;
+      }
+
+      const readout = document.getElementById("selectedSecondaryReadout");
+      if (readout) {
+        readout.textContent = `${code} • ${normalizedHex}`;
+      }
+
+      const depthReadout = document.getElementById("depthReadout");
+      const depthVal = document.getElementById("depthRange")?.value ?? "4";
+      if (depthReadout) {
+        depthReadout.textContent = `ระดับ ${depthVal}px • ${normalizedHex}`;
+      }
+
+      document.querySelectorAll(".secondary-swatch-card").forEach((el) => {
+        el.classList.toggle("selected", el.dataset.code === code);
+      });
+
+      if (document.getElementById("shadowSelect")?.value === "soft" && activeTheme === "light") {
+        root.style.setProperty(
+          "--shadow-card",
+          `0 14px 32px -12px ${hexToRgba(normalizedHex, 0.26)}, 0 4px 12px -4px ${hexToRgba(normalizedHex, 0.14)}`
+        );
+        root.style.setProperty("--shadow-elem", `0 6px 16px -6px ${hexToRgba(normalizedHex, 0.26)}`);
+      }
+    }
+
+    function applyRadiusStyle(valuePair) {
+      const [cardR, elemR] = valuePair.split("|");
+      document.documentElement.style.setProperty("--radius-card", cardR);
+      document.documentElement.style.setProperty("--radius-elem", elemR);
+    }
+
+    function applyDepthLift(val) {
+      const pxVal = Number(val || 0);
+      document.documentElement.style.setProperty("--depth-lift", `${pxVal}px`);
+      const readout = document.getElementById("depthReadout");
+      if (readout) {
+        readout.textContent = `ระดับ ${pxVal}px • ${activeSecondaryHex}`;
+      }
+    }
+
+    function applyShadowStyle(mode) {
+      const root = document.documentElement;
+      if (mode === "none") {
+        root.style.setProperty("--shadow-card", "none");
+        root.style.setProperty("--shadow-elem", "none");
+      } else if (mode === "gentle") {
+        root.style.setProperty("--shadow-card", `0 8px 20px -8px ${hexToRgba(activeSecondaryHex, 0.14)}, 0 2px 6px -2px ${hexToRgba(activeSecondaryHex, 0.14)}`);
+        root.style.setProperty("--shadow-elem", `0 3px 10px -3px ${hexToRgba(activeSecondaryHex, 0.14)}`);
+      } else {
+        if (activeTheme === "light") {
+          root.style.setProperty("--shadow-card", `0 14px 32px -12px ${hexToRgba(activeSecondaryHex, 0.26)}, 0 4px 12px -4px ${hexToRgba(activeSecondaryHex, 0.14)}`);
+          root.style.setProperty("--shadow-elem", `0 6px 16px -6px ${hexToRgba(activeSecondaryHex, 0.26)}`);
+        } else {
+          root.style.setProperty("--shadow-card", "0 16px 34px -12px rgba(0, 40, 14, 0.65), 0 6px 16px -6px rgba(16, 138, 70, 0.22)");
+          root.style.setProperty("--shadow-elem", "0 8px 20px -6px rgba(0, 40, 14, 0.55)");
+        }
+      }
+    }
+
+    function updateBranchDisplay() {
+      const code = document.getElementById("branchSelect").value;
+      const stat = branchStats[code] || branchStats["BR-02"];
+      const pct = Math.min(100, ((stat.todaySales / stat.dailyTarget) * 100)).toFixed(1);
+      const monthlyPct = Math.min(100, ((stat.monthlyActual / stat.monthlyTarget) * 100)).toFixed(0);
+      const gap = Math.max(0, stat.dailyTarget - stat.todaySales);
+
+      document.getElementById("previewBadge").textContent = stat.name;
+      document.getElementById("previewTodaySales").textContent = formatBaht(stat.todaySales);
+      document.getElementById("previewDailyTarget").textContent = formatBaht(stat.dailyTarget);
+      document.getElementById("previewProgressPct").textContent = `${pct}%`;
+      document.getElementById("previewProgressBar").style.width = `${pct}%`;
+
+      document.getElementById("kpiDailyTarget").textContent = formatBaht(stat.dailyTarget);
+      document.getElementById("kpiTodaySales").textContent = formatBaht(stat.todaySales);
+      document.getElementById("kpiTodayGap").textContent = gap > 0
+        ? `คงเหลืออีก ${formatBaht(gap)} ถึงเป้าวันนี้`
+        : "บรรลุเป้าหมายรายวันแล้ว";
+      document.getElementById("kpiMonthlyTarget").textContent = formatBaht(stat.monthlyTarget);
+      document.getElementById("kpiMonthlyActual").textContent = formatBaht(stat.monthlyActual);
+      document.getElementById("kpiMonthlyBar").style.width = `${monthlyPct}%`;
+    }
+
+    function renderOrderLines() {
+      const container = document.getElementById("orderItemsList");
+      if (!container) return;
+      container.innerHTML = "";
+
+      if (orderLines.length === 0) {
+        container.innerHTML = `
+          <div class="dw-subtle p-6 text-center space-y-3">
+            <p class="text-sm font-medium" style="color: var(--text-muted);">ไม่มีรายการในตะกร้าตรวจสอบ</p>
+            <button type="button" id="restoreSampleBtn" class="dw-btn-secondary px-4 py-2 text-xs font-semibold cursor-pointer">
+              คืนค่ารายการตัวอย่าง
+            </button>
+          </div>
+        `;
+        const restoreBtn = document.getElementById("restoreSampleBtn");
+        if (restoreBtn) {
+          restoreBtn.addEventListener("click", () => {
+            orderLines = [
+              { id: "MNU-001", name: "สลัดบาร์ชุดเริ่มต้น", unitLabel: "กล่อง", price: 65, qty: 1, note: "แยกน้ำสลัด ไม่ใส่ผักชี" },
+              { id: "MNU-014", name: "น้ำสลัดซีซาร์โฮมเมด", unitLabel: "ขวด", price: 59, qty: 1, note: "แช่เย็นจัด" }
+            ];
+            renderOrderLines();
+            recalculateTotals();
+          });
+        }
+        return;
+      }
+
+      orderLines.forEach((item, idx) => {
+        const row = document.createElement("div");
+        row.className = "dw-subtle p-4 space-y-2.5";
+        row.innerHTML = `
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <div class="text-sm font-bold">${item.name} <span class="text-xs font-normal" style="color: var(--text-muted);">(${item.unitLabel})</span></div>
+              <div class="text-xs" style="color: var(--text-muted);">${item.id} • ${formatBaht(item.price)} / ${item.unitLabel}</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" data-action="dec" data-idx="${idx}" class="dw-btn-secondary w-8 h-8 text-sm font-bold cursor-pointer">-</button>
+              <span class="px-2.5 text-sm font-bold">${item.qty}</span>
+              <button type="button" data-action="inc" data-idx="${idx}" class="dw-btn-secondary w-8 h-8 text-sm font-bold cursor-pointer">+</button>
+              <button type="button" data-action="del" data-idx="${idx}" class="dw-btn-secondary px-2.5 h-8 text-xs font-semibold cursor-pointer">ลบ</button>
+            </div>
+          </div>
+          <input type="text" data-note-idx="${idx}" value="${item.note}" placeholder="หมายเหตุพิเศษเฉพาะรายการ..." class="dw-input w-full px-3 py-1.5 text-xs" />
+        `;
+        container.appendChild(row);
+      });
+
+      container.querySelectorAll("button[data-action]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.idx);
+          const action = btn.dataset.action;
+          if (action === "inc") {
+            orderLines[idx].qty += 1;
+          } else if (action === "dec") {
+            orderLines[idx].qty = Math.max(1, orderLines[idx].qty - 1);
+          } else if (action === "del") {
+            orderLines.splice(idx, 1);
+          }
+          renderOrderLines();
+          recalculateTotals();
+        });
+      });
+
+      container.querySelectorAll("input[data-note-idx]").forEach((inp) => {
+        inp.addEventListener("input", (e) => {
+          const idx = Number(e.target.dataset.noteIdx);
+          if (orderLines[idx]) {
+            orderLines[idx].note = e.target.value;
+          }
+        });
+      });
+    }
+
+    function recalculateTotals() {
+      const subtotal = orderLines.reduce((acc, item) => acc + item.price * item.qty, 0);
+      const discount = Math.max(0, Number(document.getElementById("discountInput").value || 0));
+      const promo = Math.max(0, Number(document.getElementById("promoSelect").value || 0));
+      const netTotal = Math.max(0, subtotal - discount - promo);
+
+      document.getElementById("sumSubtotal").textContent = formatBaht(subtotal);
+      document.getElementById("sumDiscount").textContent = `-${formatBaht(discount)}`;
+      document.getElementById("sumPromo").textContent = `-${formatBaht(promo)}`;
+      document.getElementById("sumNetTotal").textContent = formatBaht(netTotal);
+    }
+
+    function initSwatches() {
+      const container = document.getElementById("swatchContainer");
+      if (container) {
+        container.innerHTML = "";
+        brandScale.forEach((sw) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "swatch-card dw-subtle p-2.5 flex items-center gap-2.5 text-left cursor-pointer";
+          btn.dataset.code = sw.code;
+          btn.innerHTML = `
+            <span class="w-6 h-6 rounded-md shrink-0 border border-black/10" style="background-color:${sw.hex};"></span>
+            <span class="min-w-0">
+              <span class="block text-xs font-bold truncate">${sw.code}</span>
+              <span class="block text-[11px] truncate" style="color: var(--text-muted);">${sw.hex}</span>
+            </span>
+          `;
+          btn.addEventListener("click", () => {
+            applyBrandAccent(sw.code, sw.hex);
+            const picker = document.getElementById("primaryCustomPicker");
+            if (picker) picker.value = sw.hex;
+            document.getElementById("themeStatusNote").textContent = `เลือกสี Primary ${sw.code} (${sw.hex}) แล้ว`;
+          });
+          container.appendChild(btn);
+        });
+      }
+
+      const secContainer = document.getElementById("secondarySwatchContainer");
+      if (secContainer) {
+        secContainer.innerHTML = "";
+        secondaryScale.forEach((sw) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "secondary-swatch-card dw-card p-2 flex items-center gap-2 text-left cursor-pointer";
+          btn.dataset.code = sw.code;
+          btn.innerHTML = `
+            <span class="w-5 h-5 rounded shrink-0 border border-black/10" style="background-color:${sw.hex};"></span>
+            <span class="min-w-0">
+              <span class="block text-[11px] font-bold truncate">${sw.code}</span>
+              <span class="block text-[10px] truncate" style="color: var(--text-muted);">${sw.hex}</span>
+            </span>
+          `;
+          btn.addEventListener("click", () => {
+            applySecondaryAccent(sw.code, sw.hex);
+            document.getElementById("themeStatusNote").textContent = `เลือกสี Secondary ${sw.code} (${sw.hex}) แล้ว`;
+          });
+          secContainer.appendChild(btn);
+        });
+      }
+    }
+
+    function mixHex(hexA, hexB, weight) {
+      const a = hexA.replace("#", "");
+      const b = hexB.replace("#", "");
+      const r = Math.round(parseInt(a.slice(0, 2), 16) * (1 - weight) + parseInt(b.slice(0, 2), 16) * weight);
+      const g = Math.round(parseInt(a.slice(2, 4), 16) * (1 - weight) + parseInt(b.slice(2, 4), 16) * weight);
+      const bl = Math.round(parseInt(a.slice(4, 6), 16) * (1 - weight) + parseInt(b.slice(4, 6), 16) * weight);
+      return "#" + [r, g, bl].map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, "0")).join("").toUpperCase();
+    }
+
+    function buildCustomBrandScale(baseHex) {
+      const clean = baseHex.toUpperCase();
+      return [
+        { code: "--brand-50", hex: mixHex(clean, "#FFFFFF", 0.88), label: "อ่อนสุด" },
+        { code: "--brand-100", hex: mixHex(clean, "#FFFFFF", 0.74), label: "อ่อนละมุน" },
+        { code: "--brand-200", hex: mixHex(clean, "#FFFFFF", 0.56), label: "พาสเทล" },
+        { code: "--brand-300", hex: mixHex(clean, "#FFFFFF", 0.30), label: "สว่างนุ่ม" },
+        { code: "--brand-400", hex: clean, label: "สีฐานหลัก (Default)" },
+        { code: "--brand-500", hex: mixHex(clean, "#000000", 0.14), label: "กลางเข้ม" },
+        { code: "--brand-600", hex: mixHex(clean, "#000000", 0.28), label: "เข้มหลัก" },
+        { code: "--brand-700", hex: mixHex(clean, "#000000", 0.42), label: "เข้มลึก" },
+        { code: "--brand-800", hex: mixHex(clean, "#000000", 0.56), label: "เข้มมาก" },
+        { code: "--brand-900", hex: mixHex(clean, "#000000", 0.70), label: "เข้มจัด" },
+        { code: "--brand-950", hex: mixHex(clean, "#000000", 0.82), label: "เข้มสุด" }
+      ];
+    }
+
+    function applyPrimarySet(setKey, customBaseHex = null) {
+      activePrimarySet = setKey;
+      if (setKey === "custom" && customBaseHex) {
+        brandScale = buildCustomBrandScale(customBaseHex);
+      } else {
+        const preset = primaryPresets[setKey] || primaryPresets.emerald;
+        brandScale = [...preset.scale];
+      }
+
+      const root = document.documentElement;
+      brandScale.forEach((item) => {
+        root.style.setProperty(item.code, item.hex);
+      });
+
+      const defaultItem = brandScale.find((s) => s.code === "--brand-400") || brandScale[4];
+      const nextStep = brandScale.find((s) => s.code === "--brand-500") || defaultItem;
+      root.style.setProperty("--accent-hover", nextStep.hex);
+
+      initSwatches();
+      applyBrandAccent(defaultItem.code, defaultItem.hex);
+      syncTextColorsWithTheme();
+
+      const picker = document.getElementById("primaryCustomPicker");
+      if (picker) picker.value = defaultItem.hex;
+
+      const setSelect = document.getElementById("primarySetSelect");
+      if (setSelect && setSelect.value !== setKey) {
+        setSelect.value = setKey;
+      }
+    }
+
+    function initTabs() {
+      document.querySelectorAll(".nav-tab").forEach((tabBtn) => {
+        tabBtn.addEventListener("click", () => {
+          const target = tabBtn.dataset.tab;
+          document.querySelectorAll(".nav-tab").forEach((b) => {
+            b.classList.remove("active");
+            b.classList.add("dw-btn-secondary");
+          });
+          tabBtn.classList.remove("dw-btn-secondary");
+          tabBtn.classList.add("active");
+
+          document.querySelectorAll(".tab-panel").forEach((panel) => {
+            panel.classList.toggle("hidden", panel.id !== `tab-${target}`);
+          });
+        });
+      });
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      initSwatches();
+      initTabs();
+      renderOrderLines();
+      recalculateTotals();
+      updateBranchDisplay();
+      applyThemeMode("light");
+      applyBrandAccent("--brand-400", "#50C878");
+      applySecondaryAccent("--cut-accent", "#DFB7A5");
+      applyRadiusStyle("14px|10px");
+      applyDepthLift(4);
+      applyFontSizeSetting("16px|มาตรฐาน (16px)");
+
+      document.getElementById("themeLightBtn")?.addEventListener("click", () => {
+        applyThemeMode("light");
+        showToast("เปลี่ยนเป็นโหมดสว่างแล้ว");
+      });
+      document.getElementById("themeDarkBtn")?.addEventListener("click", () => {
+        applyThemeMode("dark");
+        showToast("เปลี่ยนเป็นโหมดมืดแล้ว");
+      });
+
+      document.getElementById("fontSizeSelect")?.addEventListener("change", (e) => {
+        applyFontSizeSetting(e.target.value);
+        document.getElementById("themeStatusNote").textContent = `ปรับขนาดตัวอักษรเป็น "${activeFontSizeLabel}" แล้ว`;
+      });
+
+      document.getElementById("primaryTextPicker")?.addEventListener("input", (e) => {
+        customPrimaryTextHex = e.target.value.toUpperCase();
+        syncTextColorsWithTheme();
+        document.getElementById("themeStatusNote").textContent = `ปรับสีตัวอักษรหลักเป็น ${customPrimaryTextHex} แล้ว`;
+      });
+
+      document.getElementById("secondaryTextPicker")?.addEventListener("input", (e) => {
+        customSecondaryTextHex = e.target.value.toUpperCase();
+        syncTextColorsWithTheme();
+        document.getElementById("themeStatusNote").textContent = `ปรับสีตัวอักษรรองเป็น ${customSecondaryTextHex} แล้ว`;
+      });
+
+      document.getElementById("resetTextColorsBtn")?.addEventListener("click", () => {
+        customPrimaryTextHex = null;
+        customSecondaryTextHex = null;
+        syncTextColorsWithTheme();
+        document.getElementById("themeStatusNote").textContent = "คืนค่าสีตัวอักษรหลักและรองตามโหมดธีมอัตโนมัติแล้ว";
+      });
+
+      document.getElementById("secondaryColorPicker")?.addEventListener("input", (e) => {
+        applySecondaryAccent("--cut-accent (custom)", e.target.value);
+        document.getElementById("themeStatusNote").textContent = `ปรับสี Secondary เป็น ${e.target.value.toUpperCase()} แล้ว`;
+      });
+
+      document.getElementById("primarySetSelect")?.addEventListener("change", (e) => {
+        const key = e.target.value;
+        if (key === "custom") {
+          const base = document.getElementById("primaryCustomPicker")?.value || activeHex;
+          applyPrimarySet("custom", base);
+          document.getElementById("themeStatusNote").textContent = `สร้างชุดสี Primary แบบกำหนดเองจากสีฐาน ${base.toUpperCase()} แล้ว`;
+        } else {
+          applyPrimarySet(key);
+          const presetName = primaryPresets[key]?.name || key;
+          document.getElementById("themeStatusNote").textContent = `เปลี่ยนชุดสี Primary เป็น "${presetName}" แล้ว`;
+          showToast(`เปลี่ยนชุดสี Primary เป็น ${presetName}`);
+        }
+      });
+
+      document.getElementById("primaryCustomPicker")?.addEventListener("input", (e) => {
+        const hex = e.target.value.toUpperCase();
+        applyPrimarySet("custom", hex);
+        document.getElementById("themeStatusNote").textContent = `สร้างชุดสี Primary แบบกำหนดเอง (${hex}) แล้ว`;
+      });
+
+      document.getElementById("radiusSelect")?.addEventListener("change", (e) => {
+        applyRadiusStyle(e.target.value);
+      });
+      document.getElementById("shadowSelect")?.addEventListener("change", (e) => {
+        applyShadowStyle(e.target.value);
+      });
+      document.getElementById("depthRange")?.addEventListener("input", (e) => {
+        applyDepthLift(e.target.value);
+      });
+
+      document.getElementById("resetThemeBtn")?.addEventListener("click", () => {
+        document.getElementById("radiusSelect").value = "14px|10px";
+        document.getElementById("shadowSelect").value = "soft";
+        document.getElementById("depthRange").value = "4";
+        document.getElementById("fontSizeSelect").value = "16px|มาตรฐาน (16px)";
+        customPrimaryTextHex = null;
+        customSecondaryTextHex = null;
+        applyRadiusStyle("14px|10px");
+        applyDepthLift(4);
+        applyFontSizeSetting("16px|มาตรฐาน (16px)");
+        applyThemeMode("light");
+        applyPrimarySet("emerald");
+        applySecondaryAccent("--cut-accent", "#DFB7A5");
+        document.getElementById("themeStatusNote").textContent = "รีเซ็ตชุดสี Primary (Emerald --brand-400), Secondary (--cut-accent) และขนาดตัวอักษรเรียบร้อยแล้ว";
+        showToast("รีเซ็ตธีม ชุดสี และขนาดตัวอักษรเป็นค่าเริ่มต้นแล้ว");
+      });
+
+      document.getElementById("saveThemeBtn")?.addEventListener("click", () => {
+        const shop = document.getElementById("shopSelect").value;
+        const branch = document.getElementById("branchSelect").value;
+        const msg = `บันทึกธีม (${activeTheme === "light" ? "สว่าง" : "มืด"} • ชุดสี ${activePrimarySet} [${activeCode}] • Secondary ${activeSecondaryHex} • ตัวอักษร ${activeFontSizeLabel}) สำหรับ ${shop} / ${branch}`;
+        document.getElementById("themeStatusNote").textContent = msg;
+        showToast(msg);
+      });
+
+      document.getElementById("branchSelect")?.addEventListener("change", updateBranchDisplay);
+      document.getElementById("shopSelect")?.addEventListener("change", (e) => {
+        showToast(`สลับบริบทร้านค้าเป็น ${e.target.value}`);
+      });
+
+      document.getElementById("discountInput")?.addEventListener("input", recalculateTotals);
+      document.getElementById("promoSelect")?.addEventListener("change", recalculateTotals);
+
+      document.getElementById("confirmOrderBtn")?.addEventListener("click", () => {
+        const netText = document.getElementById("sumNetTotal").textContent;
+        const payMethod = document.getElementById("paymentMethodSelect").value;
+        showToast(`ยืนยันรายการสั่งซื้อยอดสุทธิ ${netText} (${payMethod}) เรียบร้อยแล้ว`);
+      });
+
+      initShowcaseForm();
+    });
+
+    function initShowcaseForm() {
+      const form = document.getElementById("showcaseForm");
+      if (!form) return;
+
+      const inpSearch = document.getElementById("inpSearch");
+      document.getElementById("clearSearchBtn")?.addEventListener("click", () => {
+        if (inpSearch) {
+          inpSearch.value = "";
+          inpSearch.focus();
+        }
+      });
+
+      const inpQty = document.getElementById("inpQtyStepper");
+      document.getElementById("qtyDecBtn")?.addEventListener("click", () => {
+        if (inpQty) inpQty.value = Math.max(1, Number(inpQty.value || 1) - 1);
+      });
+      document.getElementById("qtyIncBtn")?.addEventListener("click", () => {
+        if (inpQty) inpQty.value = Math.min(999, Number(inpQty.value || 1) + 1);
+      });
+
+      const inpPin = document.getElementById("inpPin");
+      const togglePinBtn = document.getElementById("togglePinBtn");
+      togglePinBtn?.addEventListener("click", () => {
+        if (!inpPin) return;
+        const isHidden = inpPin.type === "password";
+        inpPin.type = isHidden ? "text" : "password";
+        togglePinBtn.textContent = isHidden ? "ซ่อน" : "แสดง";
+      });
+
+      const inpImageUrl = document.getElementById("inpImageUrl");
+      const imgPreview = document.getElementById("imgUrlPreview");
+      inpImageUrl?.addEventListener("input", () => {
+        if (imgPreview && inpImageUrl.value.trim()) {
+          imgPreview.src = inpImageUrl.value.trim();
+        }
+      });
+
+      const inpNotes = document.getElementById("inpNotes");
+      const notesCount = document.getElementById("notesCharCount");
+      const updateCharCount = () => {
+        if (inpNotes && notesCount) {
+          notesCount.textContent = `${inpNotes.value.length} / 160 ตัวอักษร`;
+        }
+      };
+      inpNotes?.addEventListener("input", updateCharCount);
+      updateCharCount();
+
+      const yieldRange = document.getElementById("inpYieldRange");
+      const yieldReadout = document.getElementById("yieldRangeReadout");
+      yieldRange?.addEventListener("input", () => {
+        if (yieldReadout) yieldReadout.textContent = `${yieldRange.value}%`;
+      });
+
+      document.getElementById("fillDemoFormBtn")?.addEventListener("click", () => {
+        document.getElementById("inpMenuName").value = "ไอศกรีมโฮมเมดรสเสาวรสสุพรรณบุรี";
+        document.getElementById("inpSearch").value = "MNU-042";
+        document.getElementById("inpPrice").value = "65.00";
+        document.getElementById("inpQtyStepper").value = "36";
+        document.getElementById("inpCategory").value = "ICE_CREAM";
+        document.getElementById("inpNotes").value = "เสิร์ฟพร้อมท็อปปิ้งธัญพืชอบกรอบ แยกถ้วยซอสเสาวรส";
+        updateCharCount();
+        showToast("เติมข้อมูลตัวอย่างลงในฟอร์มเรียบร้อยแล้ว");
+      });
+
+      document.getElementById("resetDemoFormBtn")?.addEventListener("click", () => {
+        form.reset();
+        updateCharCount();
+        if (yieldReadout) yieldReadout.textContent = "92%";
+        const out = document.getElementById("formOutputPreview");
+        if (out) out.classList.add("hidden");
+        showToast("ล้างข้อมูลฟอร์มเรียบร้อยแล้ว");
+      });
+
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const menuNameEl = document.getElementById("inpMenuName");
+        const menuName = menuNameEl?.value.trim();
+        if (!menuName) {
+          menuNameEl.style.borderColor = "#dc2626";
+          menuNameEl.focus();
+          showToast("กรุณากรอกชื่อเมนู / สินค้า ก่อนบันทึก");
+          return;
+        }
+        menuNameEl.style.borderColor = "";
+
+        const serving = form.querySelector('input[name="servingUnit"]:checked')?.value || "BOX";
+        const channels = Array.from(form.querySelectorAll('input[name="channels"]:checked')).map((c) => c.value);
+        const payload = {
+          menu_name: menuName,
+          price_thb: Number(document.getElementById("inpPrice").value || 0),
+          initial_stock: Number(document.getElementById("inpQtyStepper").value || 1),
+          category: document.getElementById("inpCategory").value,
+          serving_unit: serving,
+          channels,
+          auto_deduct_bom: document.getElementById("togAutoStock").checked,
+          transfer_sound_alert: document.getElementById("togTransferSound").checked,
+          yield_pct: Number(yieldRange?.value || 92)
+        };
+
+        const out = document.getElementById("formOutputPreview");
+        if (out) {
+          out.textContent = JSON.stringify(payload, null, 2);
+          out.classList.remove("hidden");
+        }
+        showToast("ตรวจสอบข้อมูลฟอร์มผ่านเรียบร้อยแล้ว");
+      });
+    }
+  </script>
+</body>
+</html>
