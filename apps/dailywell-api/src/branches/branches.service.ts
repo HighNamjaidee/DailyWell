@@ -1,5 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service.js';
+import { decryptSecret } from '../common/secret-encryption.js';
 
 interface AuthContext {
   shopCode: string;
@@ -142,6 +144,89 @@ export class BranchesService {
       await this.audit(context, 'PUT_PAYMENT_ACCOUNTS', 'branch_payment_accounts', branchCode, { count: saved.length });
       return saved;
     });
+  }
+
+  async uploadQr(
+    context: AuthContext,
+    branchCode: string,
+    file: { buffer: Buffer; originalname: string; mimetype: string },
+  ) {
+    this.assertBranchScope(context, branchCode);
+    if (!file?.buffer?.length) throw new BadRequestException('QR file is required');
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype)) {
+      throw new BadRequestException('QR file must be PNG, JPG, or WEBP');
+    }
+    if (file.buffer.length > 5 * 1024 * 1024) throw new BadRequestException('QR file must be 5 MB or smaller');
+
+    const tenant = await this.database.query(
+      `SELECT cloudinary_folder, cloudinary_cloud_name, cloudinary_api_key,
+              cloudinary_api_secret_encrypted
+       FROM dailywell.tenants WHERE shop_code=$1 AND is_deleted=FALSE`,
+      [context.shopCode],
+    );
+    if (!tenant.rows.length) throw new BadRequestException('Shop not found');
+    const cloudName = String(tenant.rows[0].cloudinary_cloud_name ?? '').trim();
+    const apiKey = String(tenant.rows[0].cloudinary_api_key ?? '').trim();
+    const encryptedSecret = String(tenant.rows[0].cloudinary_api_secret_encrypted ?? '');
+    if (!cloudName || !apiKey || !encryptedSecret) {
+      throw new BadRequestException('Cloudinary credentials are not configured for this shop');
+    }
+    let apiSecret: string;
+    try {
+      apiSecret = decryptSecret(encryptedSecret);
+    } catch {
+      throw new BadRequestException('Cloudinary credentials cannot be decrypted; check the API encryption key');
+    }
+    const folder = String(tenant.rows[0].cloudinary_folder ?? '').trim() || `dailywell/${context.shopCode}`;
+    if (!/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(folder)) {
+      throw new BadRequestException('Cloudinary folder must contain only letters, numbers, underscores, and hyphens');
+    }
+
+    const timestamp = Math.floor(Date.now() / 1000);
+    const publicId = `qr-${randomUUID()}`;
+    const signature = createHash('sha1')
+      .update(`folder=${folder}&public_id=${publicId}&timestamp=${timestamp}${apiSecret}`)
+      .digest('hex');
+    const boundary = `dailywell-${randomUUID()}`;
+    const fields = { api_key: apiKey, folder, public_id: publicId, timestamp: String(timestamp), signature };
+    const formFields = Object.entries(fields).map(([name, value]) =>
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`),
+    );
+    const body = Buffer.concat([
+      ...formFields,
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${publicId}"\r\nContent-Type: ${file.mimetype}\r\n\r\n`),
+      file.buffer,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+
+    const upload = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
+      body,
+    });
+    const uploaded = await upload.json().catch(() => null) as {
+      public_id?: string;
+      secure_url?: string;
+      error?: { message?: string };
+    } | null;
+    if (!upload.ok || !uploaded?.secure_url || !uploaded.public_id) {
+      throw new BadRequestException(uploaded?.error?.message ?? 'Cloudinary QR upload failed');
+    }
+
+    const updated = await this.database.query(
+      `UPDATE dailywell.branch_payment_accounts
+       SET qr_payload_or_url=$1, updated_at=NOW()
+       WHERE shop_code=$2 AND branch_code=$3 AND is_deleted=FALSE
+       RETURNING account_id, qr_payload_or_url`,
+      [uploaded.secure_url, context.shopCode, branchCode],
+    );
+    if (!updated.rows.length) throw new BadRequestException('Save a payment account for this branch before uploading its QR');
+
+    await this.audit(context, 'UPLOAD_QR_PAYLOAD', 'branch_payment_accounts', branchCode, {
+      cloudinary_public_id: uploaded.public_id,
+      qr_url: uploaded.secure_url,
+    });
+    return { qr_payload_or_url: uploaded.secure_url, cloudinary_public_id: uploaded.public_id };
   }
 
   private assertBranchScope(context: AuthContext, branchCode: string) {

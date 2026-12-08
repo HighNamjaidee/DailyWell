@@ -10,6 +10,7 @@ interface JwtPayload {
   shopCode: string;
   branchCode: string;
   role: string;
+  roleView?: boolean;
   type?: string;
 }
 
@@ -44,7 +45,31 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     const user = result.rows[0];
     if (!user || !user.is_active) throw new UnauthorizedException();
-    if (payload.shopCode !== user.shop_code || !payload.branchCode ||
+    if (payload.roleView) {
+      if (user.role_code !== 'SUPER_ADMIN' ||
+          !['OWNER', 'MANAGER', 'CASHIER', 'KITCHEN_PREP'].includes(payload.role) ||
+          (payload.role !== 'OWNER' && payload.branchCode === 'ALL')) {
+        throw new UnauthorizedException('Invalid role simulation');
+      }
+    }
+    if (!payload.branchCode) throw new UnauthorizedException('Invalid session scope');
+    if (payload.roleView) {
+      const tenant = await this.database.query(
+        `SELECT shop_code FROM dailywell.tenants
+         WHERE shop_code=$1 AND plan_code='PLN-BHOUSE-ALL' AND is_deleted=FALSE
+           AND status IN ('ACTIVE','TRIAL')`,
+        [payload.shopCode],
+      );
+      if (!tenant.rows.length) throw new UnauthorizedException('Invalid selected shop');
+    } else if (user.role_code === 'SUPER_ADMIN' && payload.role === 'SUPER_ADMIN') {
+      const tenant = await this.database.query(
+        `SELECT shop_code FROM dailywell.tenants
+         WHERE shop_code=$1 AND plan_code='PLN-BHOUSE-ALL' AND is_deleted=FALSE
+           AND status IN ('ACTIVE','TRIAL')`,
+        [payload.shopCode],
+      );
+      if (!tenant.rows.length) throw new UnauthorizedException('Invalid selected shop');
+    } else if (payload.shopCode !== user.shop_code ||
         (user.branch_scope !== 'ALL' && payload.branchCode !== user.branch_scope)) {
       throw new UnauthorizedException('Invalid session scope');
     }
@@ -55,17 +80,19 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       const branch = await this.database.query(
         `SELECT branch_code FROM dailywell.branches
          WHERE shop_code=$1 AND branch_code=$2 AND is_deleted=FALSE`,
-        [user.shop_code, payload.branchCode],
+        [payload.shopCode, payload.branchCode],
       );
       if (!branch.rows.length) throw new UnauthorizedException('Invalid session branch');
     }
 
     return {
       userCode: user.user_code,
-      shopCode: user.shop_code,
+      shopCode: payload.roleView || (user.role_code === 'SUPER_ADMIN' && payload.role === 'SUPER_ADMIN') ? payload.shopCode : user.shop_code,
       branchCode: payload.branchCode,
       branchScope: user.branch_scope,
-      role: user.role_code,
+      role: payload.roleView ? payload.role : user.role_code,
+      actualRole: user.role_code,
+      isRoleView: payload.roleView === true,
     };
   }
 }

@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { apiRequest, getSession, monitorSessionExpiry, setSession, type AuthSession } from './api';
+import { apiRequest, getSession, monitorSessionExpiry, setRoleView, setSession, type AuthSession } from './api';
 
 const session: AuthSession = {
   accessToken: 'old-access', refreshToken: 'old-refresh',
   user: { userCode: 'USER', shopCode: 'SHOP', branchCode: 'BR-01', role: 'OWNER', fullName: 'Owner', email: 'owner@example.test' },
 };
 const updated: AuthSession = { ...session, accessToken: 'new-access', refreshToken: 'new-refresh' };
+const superAdminSession: AuthSession = {
+  ...session,
+  user: { ...session.user, role: 'SUPER_ADMIN' },
+};
 
 function response(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -36,6 +40,11 @@ describe('authenticated API requests', () => {
     setSession(updated);
     expect(getSession()).not.toBe(previous);
     expect(getSession()).toEqual(updated);
+  });
+
+  it('reports a clear error when the API server is unreachable', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }));
+    await expect(apiRequest('/auth/login', { method: 'POST' })).rejects.toThrow('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
   });
 
   it('shares one refresh across concurrent expired requests', async () => {
@@ -88,15 +97,46 @@ describe('authenticated API requests', () => {
   it('refreshes for branch switching but does not refresh invalid PIN attempts', async () => {
     const fetchMock = vi.fn(async (url: string, options?: RequestInit) => {
       if (url.endsWith('/auth/refresh')) return response(200, updated);
-      if (url.endsWith('/auth/unlock-pin')) return response(401, { message: 'Invalid PIN' });
+      if (url.endsWith('/auth/unlock-pin') || url.endsWith('/auth/pos-unlock')) return response(401, { message: 'Invalid PIN' });
       return (options?.headers as Record<string, string>).Authorization === 'Bearer old-access'
         ? response(401, { message: 'Expired' }) : response(200, { ok: true });
     });
     vi.stubGlobal('fetch', fetchMock);
     await expect(apiRequest('/auth/switch-branch', { method: 'POST' })).resolves.toEqual({ ok: true });
     await expect(apiRequest('/auth/unlock-pin', { method: 'POST' })).rejects.toThrow('Invalid PIN');
+    await expect(apiRequest('/auth/pos-unlock', { method: 'POST' })).rejects.toThrow('Invalid PIN');
     expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/auth/refresh'))).toHaveLength(1);
     expect(getSession()?.accessToken).toBe('new-access');
+  });
+
+  it('uses the role-scoped token for simulated requests without changing the admin session', async () => {
+    const fetchMock = vi.fn(async (_url: string, options?: RequestInit) =>
+      (options?.headers as Record<string, string>).Authorization === 'Bearer scoped-cashier-token'
+        ? response(200, { ok: true }) : response(401, { message: 'Invalid simulation token' }));
+    vi.stubGlobal('fetch', fetchMock);
+    setSession(superAdminSession);
+    setRoleView('CASHIER', 'scoped-cashier-token');
+    await expect(apiRequest('/orders/confirmed')).resolves.toEqual({ ok: true });
+    expect((fetchMock.mock.calls[0][1]?.headers as Record<string, string>).Authorization).toBe('Bearer scoped-cashier-token');
+    expect(getSession()?.accessToken).toBe('old-access');
+    expect(getSession()?.user.role).toBe('CASHIER');
+  });
+
+  it('returns a stable session snapshot while a role is being simulated', () => {
+    setSession(superAdminSession);
+    setRoleView('CASHIER', 'scoped-cashier-token');
+
+    expect(getSession()).toBe(getSession());
+  });
+
+  it('ends a role simulation on expired scoped token without retrying as admin', async () => {
+    const fetchMock = vi.fn(async () => response(401, { message: 'Expired simulation token' }));
+    vi.stubGlobal('fetch', fetchMock);
+    setSession(superAdminSession);
+    setRoleView('CASHIER', 'expired-scoped-token');
+    await expect(apiRequest('/orders/confirmed')).rejects.toThrow('Expired simulation token');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(getSession()?.user.role).toBe('SUPER_ADMIN');
   });
 });
 

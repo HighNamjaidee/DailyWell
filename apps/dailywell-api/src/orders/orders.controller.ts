@@ -49,6 +49,13 @@ export class OrdersController {
     return this.orders.openShift(request.user, body);
   }
 
+  @Get('pos/shifts/current')
+  @UseGuards(RolesGuard)
+  @Roles('OWNER', 'MANAGER', 'CASHIER')
+  currentShift(@Req() request: any) {
+    return this.orders.currentShift(request.user);
+  }
+
   @Post('pos/shifts/close')
   @UseGuards(RolesGuard)
   @Roles('OWNER', 'MANAGER', 'CASHIER')

@@ -431,6 +431,24 @@ export class OrdersService {
     return result.rows[0];
   }
 
+  async currentShift(context: AuthContext) {
+    if (!context.branchCode || context.branchCode === 'ALL') {
+      throw new BadRequestException('POS session must be bound to a branch');
+    }
+    const result = await this.database.query(
+      `SELECT s.shift_id, s.shift_code, s.branch_code, s.status, s.opened_at, s.opened_by_user,
+              u.full_name AS opened_by_name
+       FROM dailywell.pos_shifts s
+       LEFT JOIN dailywell.users u ON u.user_code=s.opened_by_user
+       WHERE s.shop_code=$1 AND s.branch_code=$2
+         AND s.status='OPEN' AND s.is_deleted=FALSE
+       ORDER BY s.opened_at DESC
+       LIMIT 1`,
+      [context.shopCode, context.branchCode],
+    );
+    return result.rows[0] ?? null;
+  }
+
   async closeShift(
     context: AuthContext,
     shiftId: number,

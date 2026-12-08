@@ -29,6 +29,18 @@ export class AuthController {
     return this.auth.permissions(request.user.role, request.user.shopCode);
   }
 
+  @Get('selectable-shops')
+  @UseGuards(JwtAuthGuard)
+  selectableShops(@Req() request: any) {
+    return this.auth.selectableShops(request.user.userCode, request.user.role);
+  }
+
+  @Post('switch-shop')
+  @UseGuards(JwtAuthGuard)
+  switchShop(@Req() request: any, @Body() body: { shopCode?: string }) {
+    return this.auth.switchShop(request.user.userCode, request.user.role, body.shopCode ?? '');
+  }
+
   @Post('switch-branch')
   @UseGuards(JwtAuthGuard)
   switchBranch(@Req() request: any, @Body() body: { branchCode?: string }) {
@@ -37,6 +49,9 @@ export class AuthController {
       request.user.shopCode,
       request.user.role,
       body.branchCode ?? '',
+      request.user.actualRole,
+      request.user.isRoleView,
+      request.user.branchCode,
     );
   }
 
@@ -44,6 +59,30 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   unlockPin(@Req() request: any, @Body() body: { pin?: string }) {
     return this.auth.unlockPin(request.user.userCode, body.pin ?? '');
+  }
+
+  @Get('pos-operators')
+  @UseGuards(JwtAuthGuard)
+  posOperators(@Req() request: any) {
+    return this.auth.posOperators(request.user);
+  }
+
+  @Post('pos-unlock')
+  @UseGuards(JwtAuthGuard)
+  posUnlock(@Req() request: any, @Body() body: { userCode?: string; pin?: string }) {
+    return this.auth.unlockPos(request.user, body.userCode ?? '', body.pin ?? '');
+  }
+
+  @Post('role-view')
+  @UseGuards(JwtAuthGuard)
+  roleView(@Req() request: any, @Body() body: { pin?: string; role?: string }) {
+    return this.auth.startRoleView(request.user, body.pin ?? '', body.role ?? '');
+  }
+
+  @Post('role-view/stop')
+  @UseGuards(JwtAuthGuard)
+  stopRoleView(@Req() request: any, @Body() body: { pin?: string }) {
+    return this.auth.stopRoleView(request.user, body.pin ?? '');
   }
 
   @Post('users/:userCode/credentials')

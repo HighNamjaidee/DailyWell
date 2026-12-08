@@ -24,9 +24,9 @@ describe('user management', () => {
     await screen.findByText('Cashier');
     expect(screen.queryByRole('button', { name: 'ตั้งรหัสผ่านและ PIN Owner' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'ตั้งรหัสผ่านและ PIN Cashier' }));
-    fireEvent.change(screen.getByLabelText('PIN ใหม่'), { target: { value: '1234' } });
+    fireEvent.change(screen.getByLabelText('PIN ใหม่'), { target: { value: '123456' } });
     fireEvent.click(screen.getByRole('button', { name: 'บันทึก' }));
-    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/auth/users/CASH/credentials', expect.objectContaining({ method: 'POST', body: JSON.stringify({ pin: '1234' }) })));
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/auth/users/CASH/credentials', expect.objectContaining({ method: 'POST', body: JSON.stringify({ pin: '123456' }) })));
     expect(await screen.findByText('บันทึกรหัสผ่านและ PIN แล้ว')).toBeTruthy();
   });
 

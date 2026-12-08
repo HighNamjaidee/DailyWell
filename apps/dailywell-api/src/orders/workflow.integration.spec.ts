@@ -49,7 +49,7 @@ describe('isolated store workflow', () => {
     database = new PGlite();
     const initial = await readFile(new URL('../../prisma/migrations/202612040001_initial_dailywell_schema/migration.sql', import.meta.url), 'utf8');
     await database.exec(initial.replace('CREATE EXTENSION IF NOT EXISTS pgcrypto;', ''));
-    for (const migration of ['202612050001_theme_button_text_color', '202612050002_system_default_theme', '202612060001_kitchen_queue', '202612060002_shop_profile']) {
+    for (const migration of ['202612050001_theme_button_text_color', '202612050002_system_default_theme', '202612060001_kitchen_queue', '202612060002_shop_profile', '202612070001_default_pos_pin', '202612070002_default_pos_pin_six_digits']) {
       await database.exec(await readFile(new URL(`../../prisma/migrations/${migration}/migration.sql`, import.meta.url), 'utf8'));
     }
     const passwordHash = await bcrypt.hash('test-password', 4);
@@ -93,6 +93,71 @@ describe('isolated store workflow', () => {
   afterAll(async () => {
     await app?.close();
     await database?.close();
+  });
+
+  it('returns only POS operators for the bound branch and the currently open shift', async () => {
+    const operators = await request(app.getHttpServer())
+      .get('/auth/pos-operators')
+      .auth(cashier.accessToken, { type: 'bearer' })
+      .expect(200);
+    expect(operators.body.map((operator: { role_code: string }) => operator.role_code).sort())
+      .toEqual(['CASHIER', 'MANAGER', 'OWNER']);
+
+    await request(app.getHttpServer())
+      .post('/pos/shifts/open')
+      .auth(cashier.accessToken, { type: 'bearer' })
+      .send({ opening_cash_thb: 500 })
+      .expect(201);
+    const current = await request(app.getHttpServer())
+      .get('/pos/shifts/current')
+      .auth(cashier.accessToken, { type: 'bearer' })
+      .expect(200);
+    expect(current.body).toMatchObject({ status: 'OPEN', branch_code: 'BR-02' });
+
+    await request(app.getHttpServer())
+      .post('/auth/pos-unlock')
+      .auth(cashier.accessToken, { type: 'bearer' })
+      .send({ userCode: 'USR-CASH-01', pin: '0000' })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post('/auth/pos-unlock')
+      .auth(cashier.accessToken, { type: 'bearer' })
+      .send({ userCode: 'USR-CASH-01', pin: '000000' })
+      .expect(201)
+      .expect(({ body }) => expect(body.user).toMatchObject({
+        userCode: 'USR-CASH-01',
+        shopCode: 'SHP-DAILYWELL',
+        branchCode: 'BR-02',
+        role: 'CASHIER',
+      }));
+  });
+
+  it('lets a Super Admin operate POS for a selected shop without store staff', async () => {
+    const branchSession = await request(app.getHttpServer())
+      .post('/auth/switch-branch')
+      .auth(admin.accessToken, { type: 'bearer' })
+      .send({ branchCode: 'BR-01' })
+      .expect(201);
+    const operators = await request(app.getHttpServer())
+      .get('/auth/pos-operators')
+      .auth(branchSession.body.accessToken, { type: 'bearer' })
+      .expect(200);
+    expect(operators.body).toEqual([
+      { user_code: 'USR-SUPER-01', full_name: 'System Super Admin', role_code: 'SUPER_ADMIN' },
+    ]);
+
+    await request(app.getHttpServer())
+      .post('/auth/pos-unlock')
+      .auth(branchSession.body.accessToken, { type: 'bearer' })
+      .send({ userCode: 'USR-SUPER-01', pin: '000000' })
+      .expect(201)
+      .expect(({ body }) => expect(body.user).toMatchObject({
+        userCode: 'USR-SUPER-01',
+        shopCode: 'SHP-BHOUSE',
+        branchCode: 'BR-01',
+        role: 'SUPER_ADMIN',
+      }));
   });
 
   it('updates only the current shop profile with validated URL fields and an audit record', async () => {
@@ -316,8 +381,8 @@ describe('isolated store workflow', () => {
     const managerUsers = await request(app.getHttpServer()).get('/auth/users').auth(manager, { type: 'bearer' }).expect(200);
     expect(managerUsers.body.some((user: { user_code: string }) => user.user_code === 'TEST-OTHER-BRANCH')).toBe(false);
     expect(managerUsers.body.some((user: { user_code: string }) => user.user_code === 'USR-OWNER-01' || user.user_code === 'TEST-ALL-STAFF')).toBe(false);
-    await request(app.getHttpServer()).post('/auth/users/TEST-ALL-STAFF/credentials').auth(manager, { type: 'bearer' }).send({ pin: '1234' }).expect(403);
-    await request(app.getHttpServer()).post('/auth/users/USR-CASH-01/credentials').auth(owner.accessToken, { type: 'bearer' }).send({ pin: 'abcd' }).expect(400);
+    await request(app.getHttpServer()).post('/auth/users/TEST-ALL-STAFF/credentials').auth(manager, { type: 'bearer' }).send({ pin: '123456' }).expect(403);
+    await request(app.getHttpServer()).post('/auth/users/USR-CASH-01/credentials').auth(owner.accessToken, { type: 'bearer' }).send({ pin: '1234' }).expect(400);
     const newStaff = { full_name: 'New Staff', email: 'new-staff@example.test', role_code: 'CASHIER', branch_scope: 'BR-02', password: 'valid-pass' };
     await request(app.getHttpServer()).post('/auth/users').auth(manager, { type: 'bearer' }).send({ ...newStaff, role_code: 'OWNER' }).expect(403);
     await request(app.getHttpServer()).post('/auth/users').auth(manager, { type: 'bearer' }).send({ ...newStaff, branch_scope: 'BR-01' }).expect(403);

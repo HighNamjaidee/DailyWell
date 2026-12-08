@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="light" data-palette="emerald">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DailyWell × Bestie's house — POS Terminal PIN Lock & สลับกะ</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: IBM Plex Sans Thai, Prompt, Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=Inter:wght@400;500;600;700&family=Prompt:wght@500;600;700&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    /* ==========================================================================
+       DailyWell Design System v2.0 — Clean Modern Botanical & Soft Dimensionality
+       ========================================================================== */
+    :root {
+      /* Emerald Default Scale */
+      --brand-50: #E4FFEA;
+      --brand-100: #C2F8D0;
+      --brand-200: #93EEAE;
+      --brand-300: #69DE90;
+      --brand-400: #50C878; /* Primary Default */
+      --brand-500: #35AE61;
+      --brand-600: #248D4C;
+      --brand-700: #1C703E;
+      --brand-800: #195934;
+      --brand-900: #15492B;
+      --brand-950: #00280E;
+
+      --accent: var(--brand-400);
+      --accent-hover: var(--brand-500);
+      --on-accent: #052912;
+
+      /* Secondary Cut Accent (#DFB7A5 Warm Terracotta-Beige) */
+      --cut-accent: #DFB7A5;
+      --cut-accent-deep: #C28B72;
+      --brown-shadow-soft: rgba(156, 110, 88, 0.16);
+      --brown-shadow-faint: rgba(156, 110, 88, 0.08);
+
+      /* Light Mode Surfaces */
+      --bg-app: color-mix(in srgb, var(--brand-50) 16%, #FFFFFF);
+      --bg-surface: #FFFFFF;
+      --bg-subtle: color-mix(in srgb, var(--brand-50) 38%, #FFFFFF);
+      --border-color: color-mix(in srgb, var(--brand-400) 22%, #E5E7EB);
+      --text-primary: #132A1C;
+      --text-secondary: #4D6657;
+      --text-muted: #7C9285;
+
+      /* Shape & Soft Dimensionality Tokens */
+      --radius-card: 14px;
+      --radius-elem: 10px;
+      --rim-light: inset 0 1px 0 0 rgba(255, 255, 255, 0.85);
+      --card-shadow: 0 12px 30px -8px var(--brown-shadow-soft), 0 4px 10px -2px rgba(16, 42, 28, 0.05);
+      --base-font-size: 16px;
+    }
+
+    /* BHouse Warm Palette Option (#795b57) */
+    [data-palette="bhouse"] {
+      --brand-50: #FFFAF6;
+      --brand-100: #F8EAE6;
+      --brand-200: #F2C8C4;
+      --brand-300: #C9969D;
+      --brand-400: #A56D76;
+      --brand-500: #8D5861;
+      --brand-600: #795B57;
+      --brand-700: #654B48;
+      --brand-800: #594541;
+      --brand-900: #463532;
+      --brand-950: #2B1F1D;
+      --accent: #795B57;
+      --accent-hover: #594541;
+      --on-accent: #FFFAF6;
+      --cut-accent: #F2C8C4;
+      --cut-accent-deep: #A56D76;
+    }
+
+    /* Dark Mode Surfaces */
+    [data-theme="dark"] {
+      --bg-app: color-mix(in srgb, var(--brand-950) 48%, #030705);
+      --bg-surface: color-mix(in srgb, var(--brand-950) 76%, #070E0A);
+      --bg-subtle: color-mix(in srgb, var(--brand-900) 56%, #0A140F);
+      --border-color: color-mix(in srgb, var(--brand-400) 24%, #1E2E25);
+      --text-primary: #ECFDF3;
+      --text-secondary: #A9C7B5;
+      --text-muted: #769683;
+      --rim-light: inset 0 1px 0 0 rgba(255, 255, 255, 0.09);
+      --card-shadow: 0 14px 32px -8px rgba(0, 0, 0, 0.6), 0 4px 10px rgba(0, 0, 0, 0.4);
+    }
+
+    html {
+      font-size: var(--base-font-size);
+      font-family: "IBM Plex Sans Thai", "Prompt", "Inter", sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    .dw-card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-card);
+      box-shadow: var(--rim-light), var(--card-shadow);
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+
+    .dw-stacked {
+      position: relative;
+    }
+    .dw-stacked::before {
+      content: "";
+      position: absolute;
+      inset: 8px -6px -6px 6px;
+      border-radius: var(--radius-card);
+      background-color: color-mix(in srgb, var(--cut-accent) 26%, var(--bg-surface));
+      border: 1px solid color-mix(in srgb, var(--cut-accent) 45%, transparent);
+      z-index: -1;
+      pointer-events: none;
+    }
+
+    .dw-subtle-box {
+      background-color: var(--bg-subtle);
+      border-radius: var(--radius-elem);
+      border-left: 4px solid var(--cut-accent);
+    }
+
+    .dw-cut-rule {
+      height: 2px;
+      background: linear-gradient(90deg, var(--cut-accent) 0%, transparent 100%);
+      border-radius: 999px;
+    }
+
+    .dw-cut-tag {
+      background-color: color-mix(in srgb, var(--cut-accent) 26%, var(--bg-surface));
+      border: 1px solid color-mix(in srgb, var(--cut-accent) 65%, transparent);
+      color: var(--text-primary);
+      border-radius: 999px;
+    }
+
+    .dw-btn-primary {
+      background-color: var(--accent);
+      color: var(--on-accent);
+      border-radius: var(--radius-elem);
+      font-weight: 600;
+      box-shadow: 0 4px 0 0 var(--cut-accent-deep), 0 8px 18px -4px var(--brown-shadow-soft);
+      transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+      cursor: pointer;
+    }
+
+    .dw-btn-primary:hover {
+      background-color: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+
+    .dw-btn-primary:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 0 var(--cut-accent-deep);
+    }
+
+    .dw-btn-secondary {
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-elem);
+      box-shadow: 0 2px 6px var(--brown-shadow-faint);
+      transition: all 0.15s ease;
+      cursor: pointer;
+    }
+
+    .dw-btn-secondary:hover {
+      border-color: var(--accent);
+      background-color: var(--bg-subtle);
+    }
+
+    /* Large iPadOS Touch PIN Keypad Button */
+    .pin-key {
+      background-color: var(--bg-surface);
+      border: 1.5px solid var(--border-color);
+      border-radius: 16px;
+      box-shadow: 0 4px 0 0 color-mix(in srgb, var(--cut-accent) 65%, var(--border-color)), 0 6px 14px var(--brown-shadow-faint);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.12s ease, border-color 0.12s ease;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      cursor: pointer;
+    }
+    .pin-key:hover {
+      background-color: var(--bg-subtle);
+      border-color: var(--accent);
+    }
+    .pin-key:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 0 var(--cut-accent-deep);
+    }
+
+    @keyframes dwShake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-6px); }
+      40%, 80% { transform: translateX(6px); }
+    }
+    .animate-shake {
+      animation: dwShake 0.35s ease-in-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between relative overflow-x-hidden">
+
+  <!-- Decorative Botanical Background Glows -->
+  <div aria-hidden="true" class="fixed inset-0 pointer-events-none overflow-hidden z-0">
+    <div class="absolute -top-24 -right-24 w-96 h-96 rounded-full opacity-25 blur-3xl"
+         style="background: radial-gradient(circle, var(--accent) 0%, transparent 70%);"></div>
+    <div class="absolute -bottom-32 -left-24 w-[28rem] h-[28rem] rounded-full opacity-30 blur-3xl"
+         style="background: radial-gradient(circle, var(--cut-accent) 0%, transparent 70%);"></div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- ========================================================================
+       TOP BAR: Bound Store/Branch Terminal Context + Theme Controls
+       ======================================================================== -->
+  <header class="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-4 sm:pt-6 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-11 h-11 rounded-2xl flex items-center justify-center shadow-sm shrink-0"
+           style="background: linear-gradient(135deg, var(--accent), var(--brand-600)); color: var(--on-accent);">
+        <i data-lucide="lock-keyhole" class="w-6 h-6"></i>
+      </div>
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="font-bold text-lg sm:text-xl tracking-tight leading-none">POS Terminal Lock</span>
+          <span class="text-xs font-semibold px-2.5 py-0.5 dw-cut-tag flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span>SHP-BHOUSE • BR-01 เมืองสุพรรณบุรี</span>
+          </span>
+        </div>
+        <p class="text-xs mt-1" style="color: var(--text-secondary);">เครื่องจุดขายหน้าร้าน iPadOS #POS-01 • กะเปิดเทอมปกติ (10:00–18:30)</p>
+      </div>
+    </div>
+
+    <!-- Theme & Switch Tenant Link -->
+    <div class="flex items-center gap-2">
+      <div class="flex items-center rounded-xl p-1 border" style="background-color: var(--bg-surface); border-color: var(--border-color);">
+        <button type="button" onclick="setPalette('emerald')" id="btnPaletteEmerald"
+                class="px-2.5 py-1.5 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition cursor-pointer">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#50C878]"></span>
+          <span class="hidden sm:inline">Emerald</span>
+        </button>
+        <button type="button" onclick="setPalette('bhouse')" id="btnPaletteBhouse"
+                class="px-2.5 py-1.5 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition cursor-pointer">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#795B57]"></span>
+          <span class="hidden sm:inline">BHouse</span>
+        </button>
+      </div>
+
+      <button type="button" onclick="toggleThemeMode()" title="สลับโหมดสว่าง / โหมดมืด"
+              class="p-2.5 dw-btn-secondary flex items-center gap-1.5 text-xs font-semibold" aria-label="สลับโหมดแสง">
+        <i id="themeModeIcon" data-lucide="moon" class="w-4 h-4"></i>
+      </button>
+
+      <a href="DailyWell_Login.html"
+         class="dw-btn-secondary px-3 py-2 text-xs font-semibold flex items-center gap-1.5">
+        <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+        <span>เปลี่ยนร้าน/สาขา</span>
+      </a>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       MAIN POS PIN LOCK & QUICK SHIFT SWITCHER WORKSPACE
+       ======================================================================== -->
+  <main class="relative z-10 flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 flex items-center justify-center">
+    <div class="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+
+      <!-- Left 5 Cols: Real-time Clock, Active Shift Info & Staff Roster -->
+      <section class="lg:col-span-5 flex flex-col justify-between space-y-5">
+        <div class="dw-card p-5 sm:p-6 space-y-5 h-full flex flex-col justify-between">
+          <div class="space-y-4">
+            <!-- Live Clock Box -->
+            <div class="dw-subtle-box p-4 flex items-center justify-between">
+              <div>
+                <p id="liveDateText" class="text-xs font-medium" style="color: var(--text-secondary);">วันจันทร์ที่ 7 ธันวาคม 2569</p>
+                <p id="liveClockText" class="text-3xl sm:text-4xl font-bold tracking-tight mt-0.5 font-mono">14:35:00</p>
+              </div>
+              <div class="text-right">
+                <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                  กะเปิดอยู่ (Open)
+                </span>
+                <p class="text-[11px] mt-1.5" style="color: var(--text-secondary);">Shift #SH-20261207-01</p>
+              </div>
+            </div>
+
+            <div>
+              <h1 class="text-xl sm:text-2xl font-bold tracking-tight">ปลดล็อกหน้าจอ POS / สลับกะ</h1>
+              <p class="text-xs sm:text-sm mt-1 leading-relaxed" style="color: var(--text-secondary);">
+                เลือกโปรไฟล์ผู้ปฏิบัติงานประจำสาขา <strong>BR-01</strong> แล้วกดรหัส PIN 6 หลักเพื่อเริ่มใช้งานหรือสลับกะทันที
+              </p>
+            </div>
+
+            <div class="dw-cut-rule"></div>
+
+            <!-- Staff Roster on Duty (Branch BR-01) -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider" style="color: var(--text-secondary);">
+                  พนักงานประจำสาขา BR-01 (แตะเพื่อเลือก)
+                </span>
+                <span class="text-[11px]" style="color: var(--text-muted);">4 ตำแหน่ง</span>
+              </div>
+
+              <div id="staffRosterList" class="space-y-2">
+                <!-- Populated dynamically via JS -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Printer & Terminal Hardware Status Footer -->
+          <div class="pt-3 border-t flex items-center justify-between text-xs" style="border-color: var(--border-color); color: var(--text-secondary);">
+            <span class="flex items-center gap-1.5">
+              <i data-lucide="printer" class="w-4 h-4 text-emerald-600"></i>
+              <span>BT-58D (58มม.): พร้อมพิมพ์</span>
+            </span>
+            <span>Session ผูกสาขา BR-01</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right 7 Cols: Touch 6-Digit PIN Keypad -->
+      <section class="lg:col-span-7 flex flex-col justify-center">
+        <div id="pinCard" class="dw-card dw-stacked p-5 sm:p-7 space-y-5">
+
+          <!-- Selected Operator Header -->
+          <div class="flex items-center justify-between gap-3 pb-3 border-b" style="border-color: var(--border-color);">
+            <div class="flex items-center gap-3 min-w-0">
+              <div id="activeOperatorAvatar" class="w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-base shrink-0"
+                   style="background-color: var(--accent); color: var(--on-accent);">
+                ม
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <h2 id="activeOperatorName" class="font-bold text-base sm:text-lg truncate">น้องมายด์ พิมพ์ชนก</h2>
+                  <span id="activeOperatorRole" class="text-[11px] font-bold px-2 py-0.5 dw-cut-tag shrink-0">CASHIER</span>
+                </div>
+                <p id="activeOperatorScope" class="text-xs mt-0.5 truncate" style="color: var(--text-secondary);">
+                  สิทธิ์: POS ขายหน้าร้าน • ตรวจยอดโอน • สมาชิก (ซ่อนต้นทุน/กำไร)
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Error Banner -->
+          <div id="pinErrorBox" class="hidden p-3 rounded-xl border flex items-center gap-2.5 text-xs"
+               style="background-color: rgba(225, 29, 72, 0.08); border-color: rgba(225, 29, 72, 0.35); color: #BE123C;">
+            <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+            <span id="pinErrorText" class="font-bold">รหัส PIN 6 หลักไม่ถูกต้อง กรุณาลองใหม่</span>
+          </div>
+
+          <!-- 6-Digit PIN Dots Display -->
+          <div class="dw-subtle-box p-4 flex flex-col items-center justify-center space-y-2.5">
+            <p class="text-xs font-semibold" style="color: var(--text-secondary);">
+              กรอกรหัส PIN 6 หลัก (รองรับคีย์บอร์ดตัวเลข 0–9)
+            </p>
+            <div class="flex items-center gap-3.5 py-1" id="pinDotsRow">
+              <span class="pin-dot w-4 h-4 rounded-full border-2 transition-all"></span>
+              <span class="pin-dot w-4 h-4 rounded-full border-2 transition-all"></span>
+              <span class="pin-dot w-4 h-4 rounded-full border-2 transition-all"></span>
+              <span class="pin-dot w-4 h-4 rounded-full border-2 transition-all"></span>
+              <span class="pin-dot w-4 h-4 rounded-full border-2 transition-all"></span>
+              <span class="pin-dot w-4 h-4 rounded-full border-2 transition-all"></span>
+            </div>
+            <div class="flex items-center gap-2 pt-0.5">
+              <span id="demoPinHintBadge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full"
+                    style="background-color: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text-primary);">
+                PIN ทดสอบของตำแหน่งนี้: 333333
+              </span>
+              <button type="button" onclick="autoFillCurrentPin()" class="text-[11px] font-bold underline cursor-pointer"
+                      style="color: var(--accent-hover);">
+                กรอกอัตโนมัติ
+              </button>
+            </div>
+          </div>
+
+          <!-- Large Touch-Friendly Keypad (iPadOS Optimized) -->
+          <div class="grid grid-cols-3 gap-3 max-w-md mx-auto w-full">
+            <button type="button" onclick="pressPinDigit('1')" class="pin-key py-4 text-2xl font-bold">1</button>
+            <button type="button" onclick="pressPinDigit('2')" class="pin-key py-4 text-2xl font-bold">2</button>
+            <button type="button" onclick="pressPinDigit('3')" class="pin-key py-4 text-2xl font-bold">3</button>
+            <button type="button" onclick="pressPinDigit('4')" class="pin-key py-4 text-2xl font-bold">4</button>
+            <button type="button" onclick="pressPinDigit('5')" class="pin-key py-4 text-2xl font-bold">5</button>
+            <button type="button" onclick="pressPinDigit('6')" class="pin-key py-4 text-2xl font-bold">6</button>
+            <button type="button" onclick="pressPinDigit('7')" class="pin-key py-4 text-2xl font-bold">7</button>
+            <button type="button" onclick="pressPinDigit('8')" class="pin-key py-4 text-2xl font-bold">8</button>
+            <button type="button" onclick="pressPinDigit('9')" class="pin-key py-4 text-2xl font-bold">9</button>
+            <button type="button" onclick="clearPin()" class="pin-key py-4 text-xs sm:text-sm font-bold uppercase tracking-wider" style="color: #BE123C;">
+              ล้างค่า
+            </button>
+            <button type="button" onclick="pressPinDigit('0')" class="pin-key py-4 text-2xl font-bold">0</button>
+            <button type="button" onclick="backspacePin()" class="pin-key py-4 flex items-center justify-center" aria-label="ลบตัวเลข">
+              <i data-lucide="delete" class="w-6 h-6"></i>
+            </button>
+          </div>
+
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- ========================================================================
+       FOOTER
+       ======================================================================== -->
+  <footer class="relative z-10 max-w-6xl w-full mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2 text-xs"
+          style="color: var(--text-muted);">
+    <span>© 2026 DailyWell × Bestie's house (BHouse) • Quick PIN Shift Switch</span>
+    <span>บันทึก Audit Log ทุกครั้งที่ปลดล็อกหรือสลับกะหน้า POS</span>
+  </footer>
+
+  <!-- ========================================================================
+       UNLOCKED POS MODAL (Confirmation)
+       ======================================================================== -->
+  <div id="unlockSuccessModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+    <div class="dw-card dw-stacked max-w-md w-full p-5 sm:p-6 space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+             style="background-color: var(--accent); color: var(--on-accent);">
+          <i data-lucide="unlock" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h3 class="font-bold text-base sm:text-lg">ปลดล็อกหน้าจอ POS สำเร็จ!</h3>
+          <p class="text-xs" style="color: var(--text-secondary);">สลับสิทธิ์ผู้ปฏิบัติงานและบันทึก Audit Log แล้ว</p>
+        </div>
+      </div>
+
+      <div id="unlockModalBody" class="dw-subtle-box p-4 text-xs space-y-2">
+        <!-- Populated dynamically -->
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button type="button" onclick="closeUnlockModal()" class="dw-btn-secondary px-4 py-2 text-xs font-semibold">
+          ล็อกหน้าจออีกครั้ง
+        </button>
+        <button type="button" onclick="closeUnlockModal()" class="dw-btn-primary px-4 py-2 text-xs sm:text-sm">
+          เปิดหน้าขาย POS ทันที
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       JAVASCRIPT: POS PIN KEYPAD, KEYBOARD SUPPORT & AUDIT LOG SIMULATION
+       ======================================================================== -->
+  <script>
+    const branchStaffRoster = [
+      {
+        id: 'USR-0103',
+        avatar: 'ม',
+        name: 'น้องมายด์ พิมพ์ชนก',
+        role: 'CASHIER',
+        pin: '333333',
+        status: 'กำลังปฏิบัติงาน',
+        scope: 'POS ขายหน้าร้าน • ตรวจยอดโอน • สมาชิก (ซ่อนต้นทุน/กำไร)'
+      },
+      {
+        id: 'USR-0104',
+        avatar: 'อ',
+        name: 'พี่เอก อนุชา',
+        role: 'KITCHEN_PREP',
+        pin: '444444',
+        status: 'ประจำจุดเตรียมของ',
+        scope: 'คิวออเดอร์ • สูตรตวง BOM • เบิกวัตถุดิบ (ซ่อนราคาขาย/การเงิน)'
+      },
+      {
+        id: 'USR-0102',
+        avatar: 'ต',
+        name: 'คุณต้น ศุภกฤต',
+        role: 'MANAGER',
+        pin: '222222',
+        status: 'ผู้จัดการสาขา BR-01',
+        scope: 'จัดการสต็อก • อนุมัติ Void บิล • ปิดกะ Z-Report สาขา'
+      },
+      {
+        id: 'USR-0101',
+        avatar: 'พ',
+        name: 'คุณแพรว วัชรากุล',
+        role: 'OWNER',
+        pin: '111111',
+        status: 'เจ้าของร้าน',
+        scope: 'สิทธิ์เต็มทุกโมดูล • การเงิน GP% 49.47% • ตั้งค่าธีมร้าน'
+      }
+    ];
+
+    const pinState = {
+      selectedStaffId: 'USR-0103',
+      pinBuffer: '',
+      themeMode: 'light',
+      palette: 'emerald'
+    };
+
+    function showToast(title, message, isError = false) {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = 'dw-card p-3.5 pointer-events-auto flex items-start gap-3 transition-all duration-300';
+      toast.style.borderLeft = `4px solid ${isError ? '#E11D48' : 'var(--accent)'}`;
+      toast.innerHTML = `
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+             style="background-color: ${isError ? 'rgba(225,29,72,0.12)' : 'color-mix(in srgb, var(--accent) 20%, transparent)'};">
+          <i data-lucide="${isError ? 'alert-triangle' : 'check-circle-2'}" class="w-4 h-4"></i>
+        </div>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-bold">${title}</p>
+          <p class="text-xs mt-0.5" style="color: var(--text-secondary);">${message}</p>
+        </div>
+      `;
+      container.appendChild(toast);
+      lucide.createIcons();
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateX(12px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('liveClockText').textContent = now.toTimeString().slice(0, 8);
+    }
+
+    function setPalette(paletteName) {
+      pinState.palette = paletteName;
+      document.documentElement.setAttribute('data-palette', paletteName);
+      updateThemeButtons();
+    }
+
+    function toggleThemeMode() {
+      pinState.themeMode = pinState.themeMode === 'light' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', pinState.themeMode);
+      updateThemeButtons();
+    }
+
+    function updateThemeButtons() {
+      const emBtn = document.getElementById('btnPaletteEmerald');
+      const bhBtn = document.getElementById('btnPaletteBhouse');
+      [emBtn, bhBtn].forEach(b => {
+        b.style.backgroundColor = 'transparent';
+        b.style.color = 'var(--text-secondary)';
+      });
+      const activeP = pinState.palette === 'emerald' ? emBtn : bhBtn;
+      activeP.style.backgroundColor = 'var(--accent)';
+      activeP.style.color = 'var(--on-accent)';
+
+      const icon = document.getElementById('themeModeIcon');
+      icon.setAttribute('data-lucide', pinState.themeMode === 'dark' ? 'sun' : 'moon');
+      lucide.createIcons();
+    }
+
+    function renderStaffRoster() {
+      const container = document.getElementById('staffRosterList');
+      container.innerHTML = branchStaffRoster.map(staff => {
+        const isSelected = staff.id === pinState.selectedStaffId;
+        return `
+          <button type="button" onclick="selectStaff('${staff.id}')"
+                  class="w-full p-3 rounded-xl border-2 text-left transition flex items-center justify-between gap-3 cursor-pointer"
+                  style="background-color: ${isSelected ? 'color-mix(in srgb, var(--accent) 12%, var(--bg-surface))' : 'var(--bg-surface)'};
+                         border-color: ${isSelected ? 'var(--accent)' : 'var(--border-color)'};">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs shrink-0"
+                   style="background-color: ${isSelected ? 'var(--accent)' : 'var(--bg-subtle)'};
+                          color: ${isSelected ? 'var(--on-accent)' : 'var(--text-primary)'};">
+                ${staff.avatar}
+              </div>
+              <div class="min-w-0">
+                <p class="text-xs sm:text-sm font-bold truncate">${staff.name}</p>
+                <p class="text-[11px] truncate" style="color: var(--text-secondary);">${staff.status}</p>
+              </div>
+            </div>
+            <span class="text-[10px] font-bold px-2 py-0.5 dw-cut-tag shrink-0">${staff.role}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectStaff(staffId) {
+      pinState.selectedStaffId = staffId;
+      pinState.pinBuffer = '';
+      hidePinError();
+
+      const staff = branchStaffRoster.find(s => s.id === staffId);
+      if (!staff) return;
+
+      document.getElementById('activeOperatorAvatar').textContent = staff.avatar;
+      document.getElementById('activeOperatorName').textContent = staff.name;
+      document.getElementById('activeOperatorRole').textContent = staff.role;
+      document.getElementById('activeOperatorScope').textContent = `สิทธิ์: ${staff.scope}`;
+      document.getElementById('demoPinHintBadge').textContent = `PIN ทดสอบของตำแหน่งนี้: ${staff.pin}`;
+
+      renderStaffRoster();
+      renderPinDots();
+    }
+
+    function renderPinDots() {
+      const dots = document.querySelectorAll('#pinDotsRow .pin-dot');
+      dots.forEach((dot, idx) => {
+        if (idx < pinState.pinBuffer.length) {
+          dot.style.backgroundColor = 'var(--accent)';
+          dot.style.borderColor = 'var(--accent)';
+          dot.style.transform = 'scale(1.18)';
+        } else {
+          dot.style.backgroundColor = 'transparent';
+          dot.style.borderColor = 'var(--text-muted)';
+          dot.style.transform = 'scale(1)';
+        }
+      });
+    }
+
+    function showPinError(msg) {
+      const box = document.getElementById('pinErrorBox');
+      document.getElementById('pinErrorText').textContent = msg;
+      box.classList.remove('hidden');
+
+      const card = document.getElementById('pinCard');
+      card.classList.remove('animate-shake');
+      void card.offsetWidth;
+      card.classList.add('animate-shake');
+    }
+
+    function hidePinError() {
+      document.getElementById('pinErrorBox').classList.add('hidden');
+    }
+
+    function pressPinDigit(digit) {
+      if (pinState.pinBuffer.length >= 6) return;
+      hidePinError();
+      pinState.pinBuffer += digit;
+      renderPinDots();
+
+      if (pinState.pinBuffer.length === 6) {
+        setTimeout(() => verifyPin(), 180);
+      }
+    }
+
+    function backspacePin() {
+      pinState.pinBuffer = pinState.pinBuffer.slice(0, -1);
+      renderPinDots();
+    }
+
+    function clearPin() {
+      pinState.pinBuffer = '';
+      hidePinError();
+      renderPinDots();
+    }
+
+    function autoFillCurrentPin() {
+      const staff = branchStaffRoster.find(s => s.id === pinState.selectedStaffId);
+      if (!staff) return;
+      pinState.pinBuffer = staff.pin;
+      renderPinDots();
+      setTimeout(() => verifyPin(), 220);
+    }
+
+    function verifyPin() {
+      const staff = branchStaffRoster.find(s => s.id === pinState.selectedStaffId);
+      if (!staff || pinState.pinBuffer !== staff.pin) {
+        showPinError(`รหัส PIN ไม่ถูกต้อง (รหัสทดสอบของ ${staff.name} คือ ${staff.pin})`);
+        pinState.pinBuffer = '';
+        renderPinDots();
+        return;
+      }
+
+      const nowStr = new Date().toTimeString().slice(0, 8);
+      document.getElementById('unlockModalBody').innerHTML = `
+        <div class="flex justify-between"><span style="color: var(--text-secondary);">ผู้ปฏิบัติงาน:</span><strong>${staff.name} (${staff.id})</strong></div>
+        <div class="flex justify-between"><span style="color: var(--text-secondary);">บทบาท (RBAC):</span><strong>${staff.role}</strong></div>
+        <div class="flex justify-between"><span style="color: var(--text-secondary);">ร้านค้า / สาขา:</span><strong>SHP-BHOUSE • BR-01 เมืองสุพรรณบุรี</strong></div>
+        <div class="flex justify-between"><span style="color: var(--text-secondary);">เวลาปลดล็อก (Audit):</span><strong>${nowStr} น.</strong></div>
+      `;
+
+      const modal = document.getElementById('unlockSuccessModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+
+      pinState.pinBuffer = '';
+      renderPinDots();
+    }
+
+    function closeUnlockModal() {
+      const modal = document.getElementById('unlockSuccessModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // Physical Keyboard Support (0-9, Backspace, Escape)
+    window.addEventListener('keydown', (e) => {
+      if (e.key >= '0' && e.key <= '9') {
+        pressPinDigit(e.key);
+      } else if (e.key === 'Backspace') {
+        backspacePin();
+      } else if (e.key === 'Escape') {
+        clearPin();
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      updateThemeButtons();
+      updateClock();
+      setInterval(updateClock, 1000);
+      selectStaff('USR-0103');
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>

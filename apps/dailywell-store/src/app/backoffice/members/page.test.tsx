@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiRequest, getSession } from '@/lib/api';
 import MembersPage from './page';
 
 vi.mock('@/lib/api', () => ({ apiRequest: vi.fn(), getSession: vi.fn() }));
+const router = { replace: vi.fn() };
+vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 const session = { accessToken: 'token', user: { userCode: 'USER', shopCode: 'SHOP', branchCode: 'BR-02', role: 'MANAGER', fullName: 'Manager', email: 'manager@example.test' } };
 
@@ -34,12 +36,11 @@ describe('member linking approval', () => {
     expect(JSON.parse(String(call[1]?.body))).toEqual({ member_code: 'MEMBER', link_token: 'link-token', identity_confirmed: true });
   });
 
-  it('does not show approval controls to cashiers', async () => {
+  it('redirects cashiers instead of allowing access to the members page', () => {
     vi.mocked(getSession).mockReturnValue({ ...session, user: { ...session.user, role: 'CASHIER' } });
     render(<MembersPage />);
-    fireEvent.change(screen.getByLabelText('ค้นหาเบอร์โทร'), { target: { value: '0821234567' } });
-    fireEvent.click(screen.getByRole('button', { name: 'ค้นหา' }));
-    await screen.findByText('Member');
-    await waitFor(() => expect(screen.queryByLabelText('รหัสเชื่อม LINE')).toBeNull());
+    expect(router.replace).toHaveBeenCalledWith('/backoffice');
+    expect(screen.queryByText('สมาชิกและแพ็กเกจ')).toBeNull();
+    expect(apiRequest).not.toHaveBeenCalled();
   });
 });

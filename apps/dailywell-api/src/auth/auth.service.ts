@@ -22,16 +22,17 @@ const RBAC_MATRIX: Record<string, Record<string, { view: boolean; create: boolea
     plans: { view: false, create: false, edit: false, delete: 'none' }, tenants: { view: false, create: false, edit: false, delete: 'none' }, themes: { view: true, create: false, edit: false, delete: 'none' }, users: { view: true, create: true, edit: true, delete: 'none' }, branches: { view: true, create: false, edit: true, delete: 'none' }, payment_accounts: { view: true, create: false, edit: false, delete: 'none' }, reports: { view: true, create: false, edit: false, delete: 'none' }, catalog: { view: true, create: false, edit: true, delete: 'none' }, promotions: { view: true, create: false, edit: true, delete: 'none' }, inventory: { view: true, create: true, edit: true, delete: 'none' }, pos: { view: true, create: true, edit: true, delete: 'none' }, delivery: { view: true, create: true, edit: true, delete: 'none' }, members: { view: true, create: true, edit: true, delete: 'none' }, zreport: { view: true, create: true, edit: true, delete: 'none' }, excel: { view: true, create: false, edit: false, delete: 'none' }, audit_logs: { view: false, create: false, edit: false, delete: 'none' },
   },
   CASHIER: {
-    plans: { view: false, create: false, edit: false, delete: 'none' }, tenants: { view: false, create: false, edit: false, delete: 'none' }, themes: { view: true, create: false, edit: false, delete: 'none' }, users: { view: true, create: false, edit: false, delete: 'none' }, branches: { view: true, create: false, edit: false, delete: 'none' }, payment_accounts: { view: true, create: false, edit: false, delete: 'none' }, reports: { view: false, create: false, edit: false, delete: 'none' }, catalog: { view: true, create: false, edit: false, delete: 'none' }, promotions: { view: true, create: false, edit: false, delete: 'none' }, inventory: { view: true, create: false, edit: false, delete: 'none' }, pos: { view: true, create: true, edit: true, delete: 'none' }, delivery: { view: true, create: true, edit: false, delete: 'none' }, members: { view: true, create: true, edit: true, delete: 'none' }, zreport: { view: true, create: true, edit: false, delete: 'none' }, excel: { view: false, create: false, edit: false, delete: 'none' }, audit_logs: { view: false, create: false, edit: false, delete: 'none' },
+    plans: { view: false, create: false, edit: false, delete: 'none' }, tenants: { view: false, create: false, edit: false, delete: 'none' }, themes: { view: false, create: false, edit: false, delete: 'none' }, users: { view: true, create: false, edit: false, delete: 'none' }, branches: { view: true, create: false, edit: false, delete: 'none' }, payment_accounts: { view: true, create: false, edit: false, delete: 'none' }, reports: { view: false, create: false, edit: false, delete: 'none' }, catalog: { view: true, create: false, edit: false, delete: 'none' }, promotions: { view: true, create: false, edit: false, delete: 'none' }, inventory: { view: true, create: false, edit: false, delete: 'none' }, pos: { view: true, create: true, edit: true, delete: 'none' }, delivery: { view: true, create: true, edit: false, delete: 'none' }, members: { view: false, create: true, edit: true, delete: 'none' }, zreport: { view: true, create: true, edit: false, delete: 'none' }, excel: { view: false, create: false, edit: false, delete: 'none' }, audit_logs: { view: false, create: false, edit: false, delete: 'none' },
   },
   KITCHEN_PREP: {
     plans: { view: false, create: false, edit: false, delete: 'none' }, tenants: { view: false, create: false, edit: false, delete: 'none' }, themes: { view: true, create: false, edit: false, delete: 'none' }, users: { view: true, create: false, edit: false, delete: 'none' }, branches: { view: true, create: false, edit: false, delete: 'none' }, payment_accounts: { view: false, create: false, edit: false, delete: 'none' }, reports: { view: false, create: false, edit: false, delete: 'none' }, catalog: { view: true, create: false, edit: false, delete: 'none' }, promotions: { view: true, create: false, edit: false, delete: 'none' }, inventory: { view: true, create: true, edit: true, delete: 'none' }, pos: { view: true, create: false, edit: false, delete: 'none' }, delivery: { view: true, create: false, edit: false, delete: 'none' }, members: { view: false, create: false, edit: false, delete: 'none' }, zreport: { view: false, create: false, edit: false, delete: 'none' }, excel: { view: false, create: false, edit: false, delete: 'none' }, audit_logs: { view: false, create: false, edit: false, delete: 'none' },
   },
 };
+const DEFAULT_INITIAL_PIN = '000000';
 
 interface AuthUser {
   user_code: string;
-  shop_code: string;
+  shop_code: string | null;
   branch_scope: string;
   full_name: string;
   email: string;
@@ -46,15 +47,7 @@ interface AuthUser {
 export class AuthService {
   async permissions(role: string, shopCode?: string) {
     const permissions = RBAC_MATRIX[role] ? structuredClone(RBAC_MATRIX[role]) : {};
-    if (role === 'SUPER_ADMIN' && shopCode) {
-      const tenant = await this.database.query(
-        'SELECT plan_code FROM dailywell.tenants WHERE shop_code=$1 AND is_deleted=FALSE',
-        [shopCode],
-      );
-      if (tenant.rows[0]?.plan_code === 'PLN-BHOUSE-ALL') {
-        return structuredClone(RBAC_MATRIX.OWNER);
-      }
-    }
+    if (role === 'SUPER_ADMIN' && shopCode) return structuredClone(RBAC_MATRIX.OWNER);
     return permissions;
   }
 
@@ -84,13 +77,28 @@ export class AuthService {
     }
 
     const branchCode = user.branch_scope === 'ALL' ? 'ALL' : user.branch_scope;
+    if (user.role_code === 'SUPER_ADMIN') {
+      const eligible = await this.database.query<{ shop_code: string }>(
+        `SELECT shop_code FROM dailywell.tenants
+         WHERE is_deleted=FALSE AND plan_code='PLN-BHOUSE-ALL'
+           AND status IN ('ACTIVE','TRIAL')
+         ORDER BY shop_name, shop_code LIMIT 1`,
+      );
+      if (!eligible.rows.length) throw new ForbiddenException('No eligible shop is available');
+      await this.database.query(
+        `UPDATE dailywell.users SET last_login_at = NOW(), updated_at = NOW()
+         WHERE user_code = $1`,
+        [user.user_code],
+      );
+      return this.issueSession(user, 'ALL', eligible.rows[0].shop_code);
+    }
     await this.database.query(
       `UPDATE dailywell.users SET last_login_at = NOW(), updated_at = NOW()
        WHERE user_code = $1`,
       [user.user_code],
     );
 
-    return this.issueSession(user, branchCode);
+    return this.issueSession(user, branchCode, user.shop_code ?? undefined);
   }
 
   async googleLogin(idToken: string) {
@@ -128,7 +136,18 @@ export class AuthService {
       [payload.sub, payload.email, user.user_code],
     );
 
-    return this.issueSession(user, user.branch_scope === 'ALL' ? 'ALL' : user.branch_scope);
+    if (user.role_code === 'SUPER_ADMIN') {
+      const eligible = await this.database.query<{ shop_code: string }>(
+        `SELECT shop_code FROM dailywell.tenants
+         WHERE is_deleted=FALSE AND plan_code='PLN-BHOUSE-ALL'
+           AND status IN ('ACTIVE','TRIAL')
+         ORDER BY shop_name, shop_code LIMIT 1`,
+      );
+      if (!eligible.rows.length) throw new ForbiddenException('No eligible shop is available');
+      return this.issueSession(user, 'ALL', eligible.rows[0].shop_code);
+    }
+
+    return this.issueSession(user, user.branch_scope === 'ALL' ? 'ALL' : user.branch_scope, user.shop_code ?? undefined);
   }
 
   async refresh(refreshToken: string) {
@@ -146,38 +165,96 @@ export class AuthService {
       `SELECT user_code, shop_code, branch_scope, full_name, email, role_code,
               password_hash, pin_hash, is_active, force_logout_at
        FROM dailywell.users
-       WHERE user_code=$1 AND shop_code=$2 AND is_deleted=FALSE`,
-      [payload.sub, payload.shopCode],
+       WHERE user_code=$1 AND is_deleted=FALSE`,
+      [payload.sub],
     );
     const user = result.rows[0];
     if (!user || !user.is_active) throw new UnauthorizedException('User is inactive');
     if (user.force_logout_at && (!payload.iat || Date.parse(user.force_logout_at) / 1000 > payload.iat)) {
       throw new UnauthorizedException('Session was revoked');
     }
-    if (!payload.branchCode || (user.branch_scope !== 'ALL' && payload.branchCode !== user.branch_scope)) {
+    if (!payload.branchCode) throw new UnauthorizedException('Invalid session scope');
+    if (user.role_code === 'SUPER_ADMIN') {
+      const tenant = await this.database.query(
+        `SELECT shop_code FROM dailywell.tenants
+         WHERE shop_code=$1 AND plan_code='PLN-BHOUSE-ALL' AND is_deleted=FALSE
+           AND status IN ('ACTIVE','TRIAL')`,
+        [payload.shopCode],
+      );
+      if (!tenant.rows.length) throw new UnauthorizedException('Invalid selected shop');
+    } else if (payload.shopCode !== user.shop_code ||
+        (user.branch_scope !== 'ALL' && payload.branchCode !== user.branch_scope)) {
       throw new UnauthorizedException('Invalid session scope');
     }
     if (payload.branchCode !== 'ALL') {
       const branch = await this.database.query(
         `SELECT branch_code FROM dailywell.branches
          WHERE shop_code=$1 AND branch_code=$2 AND is_deleted=FALSE`,
-        [user.shop_code, payload.branchCode],
+        [payload.shopCode, payload.branchCode],
       );
       if (!branch.rows.length) throw new UnauthorizedException('Invalid session branch');
     }
 
-    return this.issueSession(user, payload.branchCode);
+    return this.issueSession(user, payload.branchCode, payload.shopCode);
   }
 
-  async switchBranch(userCode: string, shopCode: string, role: string, branchCode: string) {
+  async selectableShops(userCode: string, role: string) {
+    if (role !== 'SUPER_ADMIN') throw new ForbiddenException('Super Admin required');
+    const result = await this.database.query(
+      `SELECT shop_code, shop_name, brand_name, status, plan_code
+       FROM dailywell.tenants
+       WHERE is_deleted=FALSE AND plan_code='PLN-BHOUSE-ALL'
+         AND status IN ('ACTIVE','TRIAL')
+       ORDER BY shop_name, shop_code`,
+    );
+    return result.rows;
+  }
+
+  async switchShop(userCode: string, role: string, shopCode: string) {
+    if (role !== 'SUPER_ADMIN') throw new ForbiddenException('Super Admin required');
+    if (!shopCode) throw new BadRequestException('shopCode is required');
+    const [userResult, tenant] = await Promise.all([
+      this.database.query<AuthUser>(
+        `SELECT user_code, shop_code, branch_scope, full_name, email, role_code,
+                password_hash, pin_hash, is_active
+         FROM dailywell.users WHERE user_code=$1 AND role_code='SUPER_ADMIN' AND is_deleted=FALSE`,
+        [userCode],
+      ),
+      this.database.query(
+        `SELECT shop_code, shop_name FROM dailywell.tenants
+         WHERE shop_code=$1 AND plan_code='PLN-BHOUSE-ALL' AND is_deleted=FALSE
+           AND status IN ('ACTIVE','TRIAL')`,
+        [shopCode],
+      ),
+    ]);
+    const user = userResult.rows[0];
+    if (!user || !user.is_active) throw new UnauthorizedException();
+    if (!tenant.rows.length) throw new ForbiddenException('Shop is not eligible for Super Admin selection');
+    return this.issueSession(user, 'ALL', shopCode);
+  }
+
+  async switchBranch(
+    userCode: string,
+    shopCode: string,
+    role: string,
+    branchCode: string,
+    actualRole = role,
+    isRoleView = false,
+    currentBranchCode?: string,
+  ) {
     if (!branchCode) throw new BadRequestException('branchCode is required');
+    if (isRoleView && (actualRole !== 'SUPER_ADMIN' ||
+        (role !== 'OWNER' && branchCode !== currentBranchCode))) {
+      throw new ForbiddenException('Role simulation cannot switch this branch');
+    }
 
     const result = await this.database.query<AuthUser>(
       `SELECT user_code, shop_code, branch_scope, full_name, email, role_code,
               password_hash, pin_hash, is_active
        FROM dailywell.users
-       WHERE user_code = $1 AND shop_code = $2 AND is_deleted = FALSE`,
-      [userCode, shopCode],
+       WHERE user_code = $1 AND is_deleted = FALSE
+         AND ($2='SUPER_ADMIN' OR shop_code=$3)`,
+      [userCode, actualRole === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : '', shopCode],
     );
 
     const user = result.rows[0];
@@ -185,6 +262,16 @@ export class AuthService {
 
     if (user.branch_scope !== 'ALL' && user.branch_scope !== branchCode) {
       throw new ForbiddenException('User is not assigned to this branch');
+    }
+
+    if (actualRole === 'SUPER_ADMIN') {
+      const tenant = await this.database.query(
+        `SELECT shop_code FROM dailywell.tenants
+         WHERE shop_code=$1 AND plan_code='PLN-BHOUSE-ALL' AND is_deleted=FALSE
+           AND status IN ('ACTIVE','TRIAL')`,
+        [shopCode],
+      );
+      if (!tenant.rows.length) throw new ForbiddenException('Shop is not eligible for Super Admin selection');
     }
 
     if (branchCode !== 'ALL') {
@@ -196,11 +283,183 @@ export class AuthService {
       if (!branch.rows.length) throw new BadRequestException('Branch not found');
     }
 
-    return this.issueSession(user, branchCode);
+    const session = this.issueSession(user, branchCode, actualRole === 'SUPER_ADMIN' ? shopCode : (user.shop_code ?? ''));
+    if (!isRoleView) return session;
+    return {
+      ...session,
+      roleViewAccessToken: this.jwt.sign(
+        { sub: userCode, shopCode, branchCode, role, roleView: true },
+        { expiresIn: '30m' },
+      ),
+    };
   }
 
   async unlockPin(userCode: string, pin: string) {
-    if (!/^\d{4,6}$/.test(pin)) throw new BadRequestException('PIN must contain 4 to 6 digits');
+    await this.verifyPin(userCode, pin);
+    return { unlocked: true };
+  }
+
+  async posOperators(context: {
+    userCode: string;
+    shopCode: string;
+    branchCode: string;
+    role: string;
+    actualRole?: string;
+  }) {
+    if ((!['OWNER', 'MANAGER', 'CASHIER'].includes(context.role) && context.actualRole !== 'SUPER_ADMIN') ||
+        !context.shopCode || !context.branchCode || context.branchCode === 'ALL') {
+      throw new ForbiddenException('A branch-scoped POS session is required');
+    }
+    const result = await this.database.query(
+      `SELECT user_code, full_name, role_code
+       FROM dailywell.users
+       WHERE shop_code=$1 AND is_active=TRUE AND is_deleted=FALSE
+         AND role_code IN ('OWNER', 'MANAGER', 'CASHIER')
+         AND (branch_scope='ALL' OR branch_scope=$2)
+       UNION ALL
+       SELECT user_code, full_name, $3::varchar AS role_code
+       FROM dailywell.users
+       WHERE user_code=$4 AND $5::boolean=TRUE
+         AND role_code='SUPER_ADMIN' AND is_active=TRUE AND is_deleted=FALSE
+       ORDER BY full_name, user_code`,
+      [context.shopCode, context.branchCode, context.role, context.userCode, context.actualRole === 'SUPER_ADMIN'],
+    );
+    return result.rows;
+  }
+
+  async unlockPos(
+    context: {
+      userCode: string;
+      shopCode: string;
+      branchCode: string;
+      role: string;
+      actualRole?: string;
+      isRoleView?: boolean;
+    },
+    userCode: string,
+    pin: string,
+  ) {
+    if ((!['OWNER', 'MANAGER', 'CASHIER'].includes(context.role) && context.actualRole !== 'SUPER_ADMIN') ||
+        !context.shopCode || !context.branchCode || context.branchCode === 'ALL') {
+      throw new ForbiddenException('A branch-scoped POS session is required');
+    }
+    if (!userCode) throw new BadRequestException('Operator is required');
+    if (!/^\d{6}$/.test(pin)) throw new BadRequestException('PIN must contain exactly 6 digits');
+
+    const result = await this.database.query<AuthUser>(
+      `SELECT user_code, shop_code, branch_scope, full_name, email, role_code,
+              password_hash, pin_hash, is_active
+       FROM dailywell.users
+       WHERE user_code=$1 AND is_deleted=FALSE AND is_active=TRUE
+         AND (
+           (shop_code=$2 AND role_code IN ('OWNER', 'MANAGER', 'CASHIER')
+            AND (branch_scope='ALL' OR branch_scope=$3))
+           OR (user_code=$1 AND role_code='SUPER_ADMIN' AND $4::boolean=TRUE AND $5::boolean=TRUE)
+         )`,
+      [
+        userCode,
+        context.shopCode,
+        context.branchCode,
+        context.actualRole === 'SUPER_ADMIN',
+        userCode === context.userCode,
+      ],
+    );
+    const operator = result.rows[0];
+    if (!operator?.pin_hash || !(await bcrypt.compare(pin, operator.pin_hash))) {
+      throw new ForbiddenException('Invalid operator or PIN');
+    }
+
+    await this.database.query(
+      `INSERT INTO dailywell.audit_logs
+       (shop_code, branch_code, actor_user_code, actor_role_code, action_type, target_table, target_id)
+       VALUES ($1,$2,$3,$4,'POS_OPERATOR_SWITCH','users',$5)`,
+      [context.shopCode, context.branchCode, context.userCode, context.role, userCode],
+    );
+    const session = this.issueSession(operator, context.branchCode, context.shopCode);
+    if (operator.role_code !== 'SUPER_ADMIN' || !context.isRoleView) return session;
+    return {
+      ...session,
+      roleViewAccessToken: this.jwt.sign(
+        {
+          sub: context.userCode,
+          shopCode: context.shopCode,
+          branchCode: context.branchCode,
+          role: context.role,
+          roleView: true,
+        },
+        { expiresIn: '30m' },
+      ),
+    };
+  }
+
+  async startRoleView(
+    context: { userCode: string; shopCode: string; branchCode: string; role: string; actualRole?: string; isRoleView?: boolean },
+    pin: string,
+    role: string,
+  ) {
+    if (context.actualRole !== 'SUPER_ADMIN' || context.role !== 'SUPER_ADMIN' || context.isRoleView) {
+      throw new ForbiddenException('Super Admin required');
+    }
+    if (!['OWNER', 'MANAGER', 'CASHIER', 'KITCHEN_PREP'].includes(role)) {
+      throw new BadRequestException('Invalid role view');
+    }
+    await this.verifyPin(context.userCode, pin);
+    if (!context.shopCode) throw new BadRequestException('Select a shop before starting role simulation');
+    if (role !== 'OWNER' && context.branchCode === 'ALL') {
+      throw new BadRequestException('Select a branch before simulating this role');
+    }
+    const tenant = await this.database.query(
+      `SELECT shop_code FROM dailywell.tenants
+       WHERE shop_code=$1 AND plan_code='PLN-BHOUSE-ALL' AND is_deleted=FALSE
+         AND status IN ('ACTIVE','TRIAL')`,
+      [context.shopCode],
+    );
+    if (!tenant.rows.length) throw new ForbiddenException('Invalid selected shop');
+    if (context.branchCode !== 'ALL') {
+      const branch = await this.database.query(
+        'SELECT branch_code FROM dailywell.branches WHERE shop_code=$1 AND branch_code=$2 AND is_deleted=FALSE',
+        [context.shopCode, context.branchCode],
+      );
+      if (!branch.rows.length) throw new BadRequestException('Invalid selected branch');
+    }
+    const token = this.jwt.sign(
+      {
+        sub: context.userCode,
+        shopCode: context.shopCode,
+        branchCode: context.branchCode,
+        role,
+        roleView: true,
+      },
+      { expiresIn: '30m' },
+    );
+    await this.database.query(
+      `INSERT INTO dailywell.audit_logs
+       (shop_code, branch_code, actor_user_code, actor_role_code, action_type, target_table, target_id, after_data)
+       VALUES ($1,$2,$3,'SUPER_ADMIN','START_ROLE_SIMULATION','users',$3,$4::jsonb)`,
+      [context.shopCode, context.branchCode, context.userCode, JSON.stringify({ role, expires_in_seconds: 1800 })],
+    );
+    return { accessToken: token, role, expiresInSeconds: 1800 };
+  }
+
+  async stopRoleView(
+    context: { userCode: string; shopCode: string; branchCode: string; role: string; actualRole?: string },
+    pin: string,
+  ) {
+    if (context.actualRole !== 'SUPER_ADMIN' || context.role !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('Super Admin required');
+    }
+    await this.verifyPin(context.userCode, pin);
+    await this.database.query(
+      `INSERT INTO dailywell.audit_logs
+       (shop_code, branch_code, actor_user_code, actor_role_code, action_type, target_table, target_id)
+       VALUES ($1,$2,$3,'SUPER_ADMIN','STOP_ROLE_SIMULATION','users',$3)`,
+      [context.shopCode, context.branchCode, context.userCode],
+    );
+    return { stopped: true };
+  }
+
+  private async verifyPin(userCode: string, pin: string) {
+    if (!/^\d{6}$/.test(pin)) throw new BadRequestException('PIN must contain exactly 6 digits');
 
     const result = await this.database.query<Pick<AuthUser, 'pin_hash' | 'is_active'>>(
       `SELECT pin_hash, is_active FROM dailywell.users
@@ -210,8 +469,6 @@ export class AuthService {
     const user = result.rows[0];
     if (!user || !user.is_active || !user.pin_hash) throw new UnauthorizedException();
     if (!(await bcrypt.compare(pin, user.pin_hash))) throw new UnauthorizedException('Invalid PIN');
-
-    return { unlocked: true };
   }
 
   async createUser(actor: { userCode: string; role: string; shopCode: string; branchCode: string }, body: Record<string, unknown>) {
@@ -233,14 +490,15 @@ export class AuthService {
     }
     const userCode = `USR-${randomUUID()}`;
     const passwordHash = await bcrypt.hash(password, 12);
+    const pinHash = await bcrypt.hash(DEFAULT_INITIAL_PIN, 12);
     await this.database.transaction(async (client) => {
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [email]);
       const existing = await client.query('SELECT user_code FROM dailywell.users WHERE lower(email)=lower($1) AND is_deleted=FALSE', [email]);
       if (existing.rows.length) throw new BadRequestException('Email is already in use');
       await client.query(
-        `INSERT INTO dailywell.users (user_code, shop_code, branch_scope, full_name, email, role_code, password_hash)
-         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-        [userCode, actor.shopCode, branch, fullName, email, role, passwordHash],
+        `INSERT INTO dailywell.users (user_code, shop_code, branch_scope, full_name, email, role_code, password_hash, pin_hash)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [userCode, actor.shopCode, branch, fullName, email, role, passwordHash, pinHash],
       );
       await client.query(`INSERT INTO dailywell.audit_logs (shop_code, branch_code, actor_user_code, actor_role_code, action_type, target_table, target_id) VALUES ($1,NULL,$2,$3,'CREATE','users',$4)`, [actor.shopCode, actor.userCode, actor.role, userCode]);
     });
@@ -302,7 +560,7 @@ export class AuthService {
     }
     if (!password && !pin) throw new BadRequestException('Password or PIN is required');
     if (password && (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password, 'utf8') > 72)) throw new BadRequestException('Invalid password');
-    if (pin && (typeof pin !== 'string' || !/^\d{4,6}$/.test(pin))) throw new BadRequestException('PIN must contain 4 to 6 digits');
+    if (pin && (typeof pin !== 'string' || !/^\d{6}$/.test(pin))) throw new BadRequestException('PIN must contain exactly 6 digits');
     await this.database.transaction(async (client) => {
     const target = await client.query<AuthUser>(
       `SELECT user_code, shop_code, branch_scope, full_name, email, role_code,
@@ -344,10 +602,10 @@ export class AuthService {
     return { updated: true };
   }
 
-  private issueSession(user: AuthUser, branchCode: string) {
+  private issueSession(user: AuthUser, branchCode: string, effectiveShopCode = user.shop_code ?? '') {
     const payload = {
       sub: user.user_code,
-      shopCode: user.shop_code,
+      shopCode: effectiveShopCode,
       branchCode,
       role: user.role_code,
     };
@@ -358,7 +616,7 @@ export class AuthService {
       refreshToken: this.jwt.sign({ ...payload, type: 'refresh' }, { expiresIn: refreshTTL as any }),
       user: {
         userCode: user.user_code,
-        shopCode: user.shop_code,
+        shopCode: effectiveShopCode,
         branchCode,
         role: user.role_code,
         fullName: user.full_name,

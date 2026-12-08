@@ -3,10 +3,15 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Link2 } from 'lucide-react';
 import { apiRequest, getSession } from '@/lib/api';
+import { useRouter } from 'next/navigation';
 
-function subscribeToSession() { return () => undefined; }
+function subscribeToSession(callback: () => void) {
+  window.addEventListener('dailywell-session-change', callback);
+  return () => window.removeEventListener('dailywell-session-change', callback);
+}
 
 export default function MembersPage() {
+  const router = useRouter();
   const [phone, setPhone] = useState('');
   const [member, setMember] = useState<Record<string, unknown> | null>(null);
   const [packages, setPackages] = useState<Record<string, unknown>[]>([]);
@@ -19,9 +24,17 @@ export default function MembersPage() {
   const canLink = role === 'OWNER' || role === 'MANAGER' || role === 'SUPER_ADMIN';
 
   useEffect(() => {
-    if (!getSession()) return;
+    if (!getSession()) {
+      router.replace('/login');
+      return;
+    }
+    if (role === undefined) return;
+    if (role === 'CASHIER') {
+      router.replace('/backoffice');
+      return;
+    }
     apiRequest<Record<string, unknown>[]>('/packages').then(setPackages).catch(() => setPackages([]));
-  }, []);
+  }, [role, router]);
 
   async function lookup() {
     if (!phone.trim()) return;
@@ -56,6 +69,8 @@ export default function MembersPage() {
       setLinking(false);
     }
   }
+
+  if (role === undefined || role === 'CASHIER') return null;
 
   return (
     <main className="min-h-screen px-5 py-6 md:px-10 md:py-10">

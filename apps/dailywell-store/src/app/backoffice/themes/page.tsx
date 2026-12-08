@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Moon, RotateCcw, Save, Sun } from 'lucide-react';
 import { apiRequest, getSession } from '@/lib/api';
 import { applyTheme, buildCustomBrandScale, primaryPresets } from '@/lib/theme';
+import { useRouter } from 'next/navigation';
 
 const secondaryPresets = [
   { name: 'Default', hex: '#DFB7A5' },
@@ -12,11 +13,17 @@ const secondaryPresets = [
   { name: 'Cocoa', hex: '#C28B72' },
 ];
 
-function subscribeToSession() {
-  return () => undefined;
+function subscribeToSession(callback: () => void) {
+  window.addEventListener('dailywell-session-change', callback);
+  return () => window.removeEventListener('dailywell-session-change', callback);
 }
 
-export default function ThemeSettingsPage() {
+export default function ThemeSettingsPageRoute() {
+  return <ThemeSettingsPage />;
+}
+
+export function ThemeSettingsPage({ forceSystemTheme = false }: { forceSystemTheme?: boolean } = {}) {
+  const router = useRouter();
   const [mode, setMode] = useState<'light' | 'dark'>('light');
   const [fontSize, setFontSize] = useState(16);
   const [radius, setRadius] = useState(14);
@@ -33,17 +40,27 @@ export default function ThemeSettingsPage() {
   const [themeLoaded, setThemeLoaded] = useState(false);
   const role = useSyncExternalStore(subscribeToSession, () => getSession()?.user.role, () => undefined);
   const [themePermissions, setThemePermissions] = useState<{ edit: boolean } | null>(null);
-  const isSystemTheme = role === 'SUPER_ADMIN' && themePermissions?.edit !== true;
+  const isSystemTheme = forceSystemTheme;
   useEffect(() => {
-    if (!getSession()) return;
+    if (!getSession()) {
+      router.replace('/login');
+      return;
+    }
+    if (role === undefined) return;
+    if (role === 'CASHIER' || (isSystemTheme && role !== 'SUPER_ADMIN')) {
+      router.replace('/backoffice');
+    }
+  }, [isSystemTheme, role, router]);
+  useEffect(() => {
+    if (!getSession() || !role || role === 'CASHIER' || (isSystemTheme && role !== 'SUPER_ADMIN')) return;
     apiRequest<Record<string, { view: boolean; create: boolean; edit: boolean; delete: string }>>('/auth/permissions')
       .then((matrix) => setThemePermissions(matrix.themes ?? null))
       .catch(() => setThemePermissions(null));
-  }, []);
-  const canEdit = role === 'OWNER' || themePermissions?.edit === true;
+  }, [isSystemTheme, role]);
+  const canEdit = isSystemTheme || role === 'OWNER' || themePermissions?.edit === true;
 
   useEffect(() => {
-    if (!role) return;
+    if (!role || role === 'CASHIER' || (isSystemTheme && role !== 'SUPER_ADMIN')) return;
     let cancelled = false;
     apiRequest<Record<string, unknown>>(isSystemTheme ? '/themes/system-default' : '/themes/active')
       .then((theme) => {
@@ -70,8 +87,9 @@ export default function ThemeSettingsPage() {
   }, [isSystemTheme, role]);
 
   useEffect(() => {
+    if (!role || role === 'CASHIER' || (isSystemTheme && role !== 'SUPER_ADMIN')) return;
     applyTheme(document.documentElement, { mode, primarySet, primaryHex, secondaryHex, fontSize, textPrimary, textSecondary, buttonText, radius, elementRadius, depth, shadow });
-  }, [mode, primarySet, primaryHex, secondaryHex, fontSize, textPrimary, textSecondary, buttonText, radius, elementRadius, depth, shadow]);
+  }, [isSystemTheme, role, mode, primarySet, primaryHex, secondaryHex, fontSize, textPrimary, textSecondary, buttonText, radius, elementRadius, depth, shadow]);
 
   async function saveTheme() {
     if (!canEdit) {
@@ -129,6 +147,8 @@ export default function ThemeSettingsPage() {
       setMessage(error instanceof Error ? error.message : 'รีเซ็ตไม่สำเร็จ');
     }
   }
+
+  if (role === undefined || role === 'CASHIER' || (isSystemTheme && role !== 'SUPER_ADMIN')) return null;
 
   return (
     <main className="min-h-screen px-5 py-6 md:px-10 md:py-10" data-theme={mode}>

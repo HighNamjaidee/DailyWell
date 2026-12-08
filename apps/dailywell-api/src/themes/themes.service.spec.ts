@@ -37,7 +37,7 @@ describe('ThemesService', () => {
     expect(client.query.mock.calls.every(([sql]) => !sql.includes('DELETE'))).toBe(true);
   });
 
-  it('allows SUPER_ADMIN to view but not edit the system theme', () => {
+  it('allows SUPER_ADMIN to view and edit the system theme', () => {
     const guard = new RolesGuard(new Reflector());
     const viewContext = (role: string) => ({
       getHandler: () => ThemesController.prototype.systemDefault,
@@ -51,7 +51,7 @@ describe('ThemesService', () => {
       getClass: () => ThemesController,
       switchToHttp: () => ({ getRequest: () => ({ user: { role } }) }),
     }) as unknown as ExecutionContext;
-    expect(guard.canActivate(editContext('SUPER_ADMIN'))).toBe(false);
+    expect(guard.canActivate(editContext('SUPER_ADMIN'))).toBe(true);
     expect(guard.canActivate(editContext('OWNER'))).toBe(false);
     expect(guard.canActivate(editContext('CASHIER'))).toBe(false);
   });

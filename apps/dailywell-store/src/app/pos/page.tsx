@@ -1,12 +1,15 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import { Barcode, Bluetooth, Download, Minus, Plus, Printer, Search, ShoppingBasket } from 'lucide-react';
+import { Barcode, Bluetooth, Download, LockKeyhole, Minus, Plus, Printer, Search, ShoppingBasket } from 'lucide-react';
 import { BT58Printer } from '@/lib/bt58-printer';
 import { scanBarcode } from '@/lib/barcode';
-import { apiRequest, downloadApi, getSession, setSession } from '@/lib/api';
+import { apiRequest, downloadApi, getSession, setSession, type AuthSession } from '@/lib/api';
+import { setRoleView, useRoleView } from '@/lib/role-view';
+import { publishPosPreview } from '@/lib/pos-preview';
+import { PosPinLock } from './pos-pin-lock';
 
 interface MenuItem {
   menu_code: string;
@@ -15,30 +18,49 @@ interface MenuItem {
   category: string;
   image_url?: string;
 }
-interface Branch { branch_code: string; branch_name: string }
 interface Account { bank_name?: string; bank_account_no?: string; bank_account_name?: string; promptpay_id?: string }
 interface OrderReview { review_id: number; review_code: string; subtotal: number; pkg_promo_thb: number; net_total_thb: number }
 
+function subscribeToTerminalLock(callback: () => void) {
+  window.addEventListener('dailywell-pos-lock-change', callback);
+  return () => window.removeEventListener('dailywell-pos-lock-change', callback);
+}
+
+function getTerminalLockSnapshot() {
+  return typeof window !== 'undefined' && sessionStorage.getItem('dailywell-pos-locked') === 'true';
+}
+
+function setTerminalLocked(locked: boolean) {
+  if (locked) sessionStorage.setItem('dailywell-pos-locked', 'true');
+  else sessionStorage.removeItem('dailywell-pos-locked');
+  window.dispatchEvent(new Event('dailywell-pos-lock-change'));
+}
+
+function getRecommendedMenuCodes(branchCode: string) {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return [];
+    return JSON.parse(window.localStorage.getItem(`dailywell-pos-recommendations-${branchCode}`) ?? '[]') as string[];
+  } catch {
+    return [];
+  }
+}
+
 export default function PosPage() {
   const router = useRouter();
+  const roleView = useRoleView();
   const [menu, setMenu] = useState<MenuItem[]>([]);
-  const [branches, setBranches] = useState<Branch[]>([]);
   const [payment, setPayment] = useState<Account[]>([]);
   const [cart, setCart] = useState<Record<string, number>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [customerName, setCustomerName] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'PROMPTPAY_TRANSFER'>('CASH');
   const [review, setReview] = useState<OrderReview | null>(null);
-  const [branchCode, setBranchCode] = useState(() => {
-    const session = getSession();
-    if (!session || session.user.branchCode === 'ALL') return '';
-    return session.user.branchCode;
-  });
-  const [promoResult, setPromoResult] = useState<{ key: string; discount: number; failed: boolean } | null>(null);
+  const [branchCode, setBranchCode] = useState('');
+  const [promoResult, setPromoResult] = useState<{ key: string; discount: number; promotions: string[]; failed: boolean } | null>(null);
   const [promoRevision, setPromoRevision] = useState(0);
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
-  const [switching, setSwitching] = useState(false);
+  const locked = useSyncExternalStore(subscribeToTerminalLock, getTerminalLockSnapshot, () => false);
 
   useEffect(() => {
     const session = getSession();
@@ -50,14 +72,20 @@ export default function PosPage() {
       router.replace('/backoffice/orders');
       return;
     }
-    Promise.all([
-      apiRequest<MenuItem[]>('/menu-items'),
-      apiRequest<Branch[]>('/branches'),
-    ]).then(([menus, branchRows]) => {
-      setMenu(menus);
-      setBranches(branchRows);
-      if (session.user.branchCode === 'ALL') setBranchCode(branchRows[0]?.branch_code ?? '');
-    }).catch((error) => setMessage(error instanceof Error ? error.message : 'โหลดข้อมูลไม่สำเร็จ'));
+    if (!session.user.branchCode || session.user.branchCode === 'ALL') {
+      window.alert('กรุณาเลือกสาขาจากหน้าภาพรวมก่อนเข้าใช้งาน POS');
+      router.replace('/backoffice');
+      return;
+    }
+    apiRequest<MenuItem[]>('/menu-items')
+      .then((menus) => {
+        setBranchCode(session.user.branchCode);
+        setMenu(menus);
+      })
+      .catch((error) => {
+        setBranchCode(session.user.branchCode);
+        setMessage(error instanceof Error ? error.message : 'โหลดข้อมูลไม่สำเร็จ');
+      });
   }, [router]);
 
   useEffect(() => {
@@ -80,6 +108,42 @@ export default function PosPage() {
   const netTotal = Math.max(0, subtotal - promo);
 
   useEffect(() => {
+    if (!branchCode) return;
+    const recommendations = getRecommendedMenuCodes(branchCode);
+    const recommendedMenus = menu.filter((item) => recommendations.includes(item.menu_code));
+    publishPosPreview({
+      branchCode,
+      cartLines,
+      subtotal,
+      discount: promo,
+      netTotal: review ? Number(review.net_total_thb) : netTotal,
+      customerName,
+      paymentMethod,
+      reviewCode: review?.review_code ?? null,
+      paymentAccounts: payment,
+      promotions: currentPromo?.promotions ?? [],
+      recommendedMenus,
+    });
+  }, [branchCode, cartLines, customerName, menu, netTotal, payment, paymentMethod, promo, review, subtotal]);
+
+  function openCustomerPreview() {
+    publishPosPreview({
+      branchCode,
+      cartLines,
+      subtotal,
+      discount: promo,
+      netTotal: review ? Number(review.net_total_thb) : netTotal,
+      customerName,
+      paymentMethod,
+      reviewCode: review?.review_code ?? null,
+      paymentAccounts: payment,
+      promotions: currentPromo?.promotions ?? [],
+      recommendedMenus: menu.filter((item) => getRecommendedMenuCodes(branchCode).includes(item.menu_code)),
+    });
+    window.open('/pos-preview', 'dailywell-customer-preview', 'popup=yes,width=1280,height=720');
+  }
+
+  useEffect(() => {
     if (!branchCode || !cartLines.length) return;
     let active = true;
     const cartPayload = cartLines.map((item) => ({
@@ -87,13 +151,18 @@ export default function PosPage() {
       quantity: item.qty,
       unitPrice: Number(item.pos_price_thb),
     }));
-    apiRequest<{ discount: number }>('/promo-packages/evaluate', {
+    apiRequest<{ discount: number; promotions?: Array<{ promoName?: string; promo_name?: string }> }>('/promo-packages/evaluate', {
       method: 'POST',
       body: JSON.stringify({ branch_code: branchCode, cart: cartPayload }),
     }).then((result) => {
       if (!Number.isFinite(Number(result.discount)) || Number(result.discount) < 0) throw new Error('Invalid promotion');
-      if (active) setPromoResult({ key: promoKey, discount: Number(result.discount), failed: false });
-    }).catch(() => { if (active) setPromoResult({ key: promoKey, discount: 0, failed: true }); });
+      if (active) setPromoResult({
+        key: promoKey,
+        discount: Number(result.discount),
+        promotions: (result.promotions ?? []).map((promo) => String(promo.promoName ?? promo.promo_name ?? '')).filter(Boolean),
+        failed: false,
+      });
+    }).catch(() => { if (active) setPromoResult({ key: promoKey, discount: 0, promotions: [], failed: true }); });
     return () => { active = false; };
   }, [cartLines, branchCode, promoKey]);
 
@@ -109,31 +178,8 @@ export default function PosPage() {
     });
   }
 
-  async function switchBranch(code: string) {
-    if (switching || loading || code === branchCode) return;
-    setSwitching(true);
-    try {
-      const session = getSession();
-      if (!session) return;
-      const updated = await apiRequest<typeof session>('/auth/switch-branch', {
-        method: 'POST',
-        body: JSON.stringify({ branchCode: code }),
-      });
-      setSession(updated);
-      setPayment([]);
-      setReview(null);
-      setPromoRevision((current) => current + 1);
-      setBranchCode(updated.user.branchCode);
-      setMessage(`สลับสาขา ${code} สำเร็จ`);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'สลับสาขาไม่สำเร็จ');
-    } finally {
-      setSwitching(false);
-    }
-  }
-
   async function createReview() {
-    if (!cartLines.length || !branchCode || switching || !currentPromo || currentPromo.failed) return;
+    if (!cartLines.length || !branchCode || !currentPromo || currentPromo.failed) return;
     setLoading(true);
     setMessage('');
     try {
@@ -155,7 +201,7 @@ export default function PosPage() {
   }
 
   async function confirmOrder() {
-    if (!review || loading || switching) return;
+    if (!review || loading) return;
     setLoading(true);
     setMessage('');
     try {
@@ -197,17 +243,40 @@ export default function PosPage() {
     await downloadApi(`/orders/confirmed/export?branch_code=${branchCode}`, `confirmed_orders_${branchCode}_${date}.csv`);
   }
 
+  function lockTerminal() {
+    if (!branchCode) {
+      window.alert('กรุณาเลือกสาขาจากหน้าภาพรวมก่อนเข้าใช้งาน POS');
+      router.replace('/backoffice');
+      return;
+    }
+    setTerminalLocked(true);
+  }
+
+  function unlockTerminal(updated: AuthSession & { roleViewAccessToken?: string }) {
+    const { roleViewAccessToken, ...updatedSession } = updated;
+    setSession(updatedSession);
+    if (roleView && roleViewAccessToken) setRoleView(roleView, roleViewAccessToken);
+    setTerminalLocked(false);
+  }
+
+  if (locked) {
+    return <PosPinLock onUnlock={unlockTerminal} />;
+  }
+
   return (
     <main className="grid min-h-screen grid-cols-1 bg-[var(--bg-app)] md:grid-cols-[1fr_380px]">
       <section className="p-4 md:p-6">
         <header className="mb-5 flex items-center justify-between gap-3">
           <div>
-            <select aria-label="สาขา" className="mb-1 rounded-md border px-2 py-1 text-xs font-semibold" value={branchCode} disabled={switching || loading || !branches.length} onChange={(event) => switchBranch(event.target.value)}>
-              {branches.map((branch) => <option key={branch.branch_code} value={branch.branch_code}>{branch.branch_code}</option>)}
-            </select>
+            <p className="mb-1 text-xs font-semibold text-[var(--text-secondary)]">สาขา {branchCode}</p>
             <h1 className="text-2xl font-semibold">หน้าร้าน POS</h1>
           </div>
           <div className="flex gap-2">
+            <button className="dw-card flex h-12 items-center gap-2 px-3 text-sm font-semibold" onClick={openCustomerPreview} disabled={!branchCode}>
+              <ShoppingBasket className="h-5 w-5" />
+              <span className="hidden sm:inline">หน้าพรีวิวลูกค้า</span>
+            </button>
+            <button className="dw-card flex h-12 items-center gap-2 px-3 text-sm font-semibold disabled:opacity-50" onClick={lockTerminal} disabled={!branchCode || loading} aria-label="ล็อกหน้าจอและสลับผู้ปฏิบัติงาน"><LockKeyhole className="h-5 w-5" /><span className="hidden sm:inline">ล็อก / สลับกะ</span></button>
             <button className="dw-card grid h-12 w-12 place-items-center" onClick={onBarcode} aria-label="สแกนบาร์โค้ด"><Barcode className="h-5 w-5" /></button>
             <button className="dw-card grid h-12 w-12 place-items-center" onClick={connectPrinter} aria-label="เชื่อมเครื่องพิมพ์"><Bluetooth className="h-5 w-5" /></button>
             <button className="dw-card grid h-12 w-12 place-items-center" aria-label="ค้นหา"><Search className="h-5 w-5" /></button>
@@ -218,7 +287,7 @@ export default function PosPage() {
 
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {menu.map((item) => (
-            <button key={item.menu_code} className="dw-card overflow-hidden text-left" disabled={loading || switching} onClick={() => changeQty(item.menu_code, 1)}>
+            <button key={item.menu_code} className="dw-card overflow-hidden text-left" disabled={loading} onClick={() => changeQty(item.menu_code, 1)}>
               {item.image_url ? <div className="relative h-24 w-full bg-[var(--bg-subtle)]"><Image className="object-cover" src={item.image_url} alt={item.menu_name} fill unoptimized sizes="(max-width: 768px) 50vw, 33vw" onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }} onLoad={(event) => { event.currentTarget.style.visibility = ''; }} /></div> : <div className="h-24 bg-[var(--bg-subtle)]" />}
               <div className="p-4">
                 <p className="text-xs text-[var(--text-secondary)]">{item.category}</p>
@@ -242,27 +311,27 @@ export default function PosPage() {
               <div className="flex items-center justify-between gap-3">
                 <div><strong className="text-sm">{item.menu_name}</strong><p className="text-sm text-[var(--text-secondary)]">฿{item.pos_price_thb}</p></div>
                 <div className="flex items-center gap-2">
-                  <button className="dw-card grid h-9 w-9 place-items-center" disabled={loading || switching} onClick={() => changeQty(item.menu_code, -1)} aria-label="ลดจำนวน"><Minus className="h-4 w-4" /></button>
+                  <button className="dw-card grid h-9 w-9 place-items-center" disabled={loading} onClick={() => changeQty(item.menu_code, -1)} aria-label="ลดจำนวน"><Minus className="h-4 w-4" /></button>
                   <span className="w-6 text-center font-semibold">{item.qty}</span>
-                  <button className="dw-primary grid h-9 w-9 place-items-center" disabled={loading || switching} onClick={() => changeQty(item.menu_code, 1)} aria-label="เพิ่มจำนวน"><Plus className="h-4 w-4" /></button>
+                  <button className="dw-primary grid h-9 w-9 place-items-center" disabled={loading} onClick={() => changeQty(item.menu_code, 1)} aria-label="เพิ่มจำนวน"><Plus className="h-4 w-4" /></button>
                 </div>
               </div>
-              <label className="mt-2 block text-sm">หมายเหตุ {item.menu_name}<input className="mt-1 h-10 w-full rounded-[var(--radius-elem)] border bg-[var(--bg-surface)] px-2" maxLength={200} disabled={loading || switching} value={notes[item.menu_code] ?? ''} onChange={(event) => { setReview(null); setNotes((current) => ({ ...current, [item.menu_code]: event.target.value })); }} /></label>
+              <label className="mt-2 block text-sm">หมายเหตุ {item.menu_name}<input className="mt-1 h-10 w-full rounded-[var(--radius-elem)] border bg-[var(--bg-surface)] px-2" maxLength={200} disabled={loading} value={notes[item.menu_code] ?? ''} onChange={(event) => { setReview(null); setNotes((current) => ({ ...current, [item.menu_code]: event.target.value })); }} /></label>
             </div>
           ))}
         </div>
 
         <div className="mt-6 border-t border-[color-mix(in_srgb,var(--text-secondary)_15%,transparent)] pt-4">
-          <label className="mb-3 block text-sm">ชื่อลูกค้า<input className="mt-1 h-10 w-full rounded-[var(--radius-elem)] border bg-[var(--bg-surface)] px-2" maxLength={150} disabled={loading || switching} value={customerName} onChange={(event) => { setReview(null); setCustomerName(event.target.value); }} /></label>
-          <label className="mb-3 block text-sm">วิธีชำระเงิน<select className="mt-1 h-10 w-full rounded-[var(--radius-elem)] border bg-[var(--bg-surface)] px-2" disabled={loading || switching} value={paymentMethod} onChange={(event) => { setReview(null); setPaymentMethod(event.target.value as 'CASH' | 'PROMPTPAY_TRANSFER'); }}><option value="CASH">เงินสด</option><option value="PROMPTPAY_TRANSFER">โอนเงิน</option></select></label>
+          <label className="mb-3 block text-sm">ชื่อลูกค้า<input className="mt-1 h-10 w-full rounded-[var(--radius-elem)] border bg-[var(--bg-surface)] px-2" maxLength={150} disabled={loading} value={customerName} onChange={(event) => { setReview(null); setCustomerName(event.target.value); }} /></label>
+          <label className="mb-3 block text-sm">วิธีชำระเงิน<select className="mt-1 h-10 w-full rounded-[var(--radius-elem)] border bg-[var(--bg-surface)] px-2" disabled={loading} value={paymentMethod} onChange={(event) => { setReview(null); setPaymentMethod(event.target.value as 'CASH' | 'PROMPTPAY_TRANSFER'); }}><option value="CASH">เงินสด</option><option value="PROMPTPAY_TRANSFER">โอนเงิน</option></select></label>
           {review && <p className="mb-2 text-sm font-semibold">ตรวจสอบรายการ {review.review_code}</p>}
           <div className="flex justify-between text-sm"><span>SUBTOTAL</span><strong>฿{review ? Number(review.subtotal) : subtotal}</strong></div>
           <div className="mt-2 flex justify-between text-sm"><span>PKG_PROMO</span><strong>฿{review ? Number(review.pkg_promo_thb) : promo}</strong></div>
           {cartLines.length > 0 && !currentPromo && <p className="mt-2 text-sm text-[var(--text-secondary)]">กำลังคำนวณโปรโมชั่น</p>}
           {currentPromo?.failed && <p className="mt-2 text-sm text-red-700" role="alert">ไม่สามารถคำนวณโปรโมชั่นได้ <button type="button" className="underline" onClick={() => setPromoRevision((current) => current + 1)}>ลองอีกครั้ง</button></p>}
           <div className="mt-4 flex justify-between text-xl"><span>NET_TOTAL</span><strong>฿{review ? Number(review.net_total_thb) : netTotal}</strong></div>
-          {review ? <><button className="dw-primary mt-5 flex h-12 w-full items-center justify-center gap-2 font-semibold" disabled={loading || switching} onClick={confirmOrder}><Printer className="h-5 w-5" />{loading ? 'กำลังยืนยัน...' : 'ยืนยันบิล'}</button><button className="mt-3 h-10 w-full text-sm font-semibold underline" disabled={loading} onClick={() => setReview(null)}>แก้ไขรายการ</button></>
-            : <button className="dw-primary mt-5 flex h-12 w-full items-center justify-center gap-2 font-semibold" disabled={loading || switching || !cartLines.length || !branchCode || !currentPromo || currentPromo.failed} onClick={createReview}><ShoppingBasket className="h-5 w-5" />{loading ? 'กำลังตรวจสอบ...' : 'ตรวจสอบรายการ'}</button>}
+          {review ? <><button className="dw-primary mt-5 flex h-12 w-full items-center justify-center gap-2 font-semibold" disabled={loading} onClick={confirmOrder}><Printer className="h-5 w-5" />{loading ? 'กำลังยืนยัน...' : 'ยืนยันบิล'}</button><button className="mt-3 h-10 w-full text-sm font-semibold underline" disabled={loading} onClick={() => setReview(null)}>แก้ไขรายการ</button></>
+            : <button className="dw-primary mt-5 flex h-12 w-full items-center justify-center gap-2 font-semibold" disabled={loading || !cartLines.length || !branchCode || !currentPromo || currentPromo.failed} onClick={createReview}><ShoppingBasket className="h-5 w-5" />{loading ? 'กำลังตรวจสอบ...' : 'ตรวจสอบรายการ'}</button>}
           <button className="dw-card mt-3 flex h-11 w-full items-center justify-center gap-2 font-semibold" onClick={exportCsv}><Download className="h-5 w-5" />ส่งออก CSV</button>
         </div>
       </aside>

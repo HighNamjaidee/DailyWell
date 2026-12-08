@@ -88,8 +88,8 @@ export default function UsersPage() {
       setMessage("กรุณาระบุรหัสผ่านหรือ PIN");
       return;
     }
-    if (pin && !/^\d{4,6}$/.test(pin)) {
-      setMessage("PIN ต้องเป็นตัวเลข 4 ถึง 6 หลัก");
+    if (pin && !/^\d{6}$/.test(pin)) {
+      setMessage("PIN ต้องเป็นตัวเลข 6 หลัก");
       return;
     }
     setSaving(true);
@@ -374,6 +374,7 @@ export default function UsersPage() {
               </select>
             </label>
             {!form.user_code && (
+              <>
               <label className="block text-sm font-semibold">
                 รหัสผ่านเริ่มต้น
                 <input
@@ -389,6 +390,8 @@ export default function UsersPage() {
                   className="mt-1 h-10 w-full rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3"
                 />
               </label>
+              <p className="text-xs text-amber-800">PIN เริ่มต้นของบัญชีคือ 000000 ควรเปลี่ยนเป็น PIN เฉพาะบุคคลก่อนใช้งาน</p>
+              </>
             )}
             {form.user_code &&
               role !== "MANAGER" &&
@@ -459,9 +462,10 @@ export default function UsersPage() {
                 type="password"
                 inputMode="numeric"
                 autoComplete="off"
+                pattern="[0-9]{6}"
                 maxLength={6}
                 value={pin}
-                onChange={(event) => setPin(event.target.value)}
+                onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 6))}
                 className="mt-1 h-11 w-full rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3"
               />
             </label>

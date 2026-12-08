@@ -19,7 +19,7 @@ export class ThemesController {
 
   @Put('system-default')
   @UseGuards(RolesGuard)
-  @Roles('__NO_ROLE__')
+  @Roles('SUPER_ADMIN')
   updateSystemDefault(@Req() request: any, @Body() body: Record<string, unknown>) {
     return this.themes.updateSystemDefault(request.user, body);
   }

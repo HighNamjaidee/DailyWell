@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { hydrateRoot, type Root } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { apiRequest, getSession, setSession } from '@/lib/api';
+import { apiRequest, getActualSession, getSession, setSession } from '@/lib/api';
 import PosPage from './page';
 
 vi.mock('next/navigation', () => {
   const router = { replace: vi.fn() };
   return { useRouter: () => router };
 });
-vi.mock('@/lib/api', () => ({ apiRequest: vi.fn(), getSession: vi.fn(), setSession: vi.fn(), downloadApi: vi.fn() }));
+vi.mock('@/lib/api', () => ({ apiRequest: vi.fn(), getActualSession: vi.fn(), getSession: vi.fn(), setSession: vi.fn(), downloadApi: vi.fn() }));
 
 const session = { accessToken: 'token', user: { userCode: 'USER', shopCode: 'SHOP', branchCode: 'BR-02', role: 'CASHIER', fullName: 'Cashier', email: 'cashier@example.test' } };
 
@@ -20,6 +22,8 @@ function deferred<T>() {
 
 describe('POS', () => {
   beforeEach(() => {
+    sessionStorage.removeItem('dailywell-pos-locked');
+    vi.mocked(getActualSession).mockReturnValue(session);
     vi.mocked(getSession).mockReturnValue(session);
     vi.mocked(apiRequest).mockImplementation(async (path) => {
       if (path === '/menu-items') return [{ menu_code: 'M1', menu_name: 'ทดสอบ', pos_price_thb: 100, category: 'Food' }];
@@ -35,14 +39,81 @@ describe('POS', () => {
     vi.resetAllMocks();
   });
 
-  it('keeps the previous branch when switching is rejected', async () => {
+  it('uses the session branch and does not provide branch switching on POS', async () => {
     render(<PosPage />);
-    const branch = await screen.findByRole('combobox', { name: 'สาขา' });
-    await screen.findByRole('option', { name: 'BR-03' });
-    fireEvent.change(branch, { target: { value: 'BR-03' } });
-    await screen.findByText('denied');
-    expect((branch as HTMLSelectElement).value).toBe('BR-02');
+    expect(await screen.findByText('สาขา BR-02')).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: 'สาขา' })).toBeNull();
+    expect(apiRequest).not.toHaveBeenCalledWith('/auth/switch-branch', expect.anything());
     expect(setSession).not.toHaveBeenCalled();
+  });
+
+  it('hydrates without a branch selector on POS', async () => {
+    const markup = renderToString(<PosPage />);
+    const container = document.createElement('div');
+    container.innerHTML = markup;
+    const recoverableErrors: unknown[] = [];
+    let root: Root;
+
+    await act(async () => {
+      root = hydrateRoot(container, <PosPage />, {
+        onRecoverableError: (error) => recoverableErrors.push(error),
+      });
+    });
+
+    expect(recoverableErrors).toEqual([]);
+    await act(async () => root.unmount());
+  });
+
+  it('alerts and returns to the dashboard when no branch has been selected', async () => {
+    const ownerSession = {
+      ...session,
+      user: { ...session.user, branchCode: 'ALL', role: 'OWNER' },
+    };
+    vi.mocked(getActualSession).mockReturnValue(ownerSession);
+    vi.mocked(getSession).mockReturnValue(ownerSession);
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+
+    render(<PosPage />);
+    await waitFor(() => expect(alert).toHaveBeenCalledWith('กรุณาเลือกสาขาจากหน้าภาพรวมก่อนเข้าใช้งาน POS'));
+    expect(apiRequest).not.toHaveBeenCalled();
+    expect(setSession).not.toHaveBeenCalled();
+  });
+
+  it('locks the POS screen and preserves the cart after a valid operator PIN', async () => {
+    const operatorSession = {
+      ...session,
+      accessToken: 'operator-token',
+      refreshToken: 'operator-refresh',
+      user: { ...session.user, fullName: 'Second Cashier' },
+    };
+    vi.mocked(apiRequest).mockImplementation(async (path) => {
+      if (path === '/menu-items') return [{ menu_code: 'M1', menu_name: 'ทดสอบ', pos_price_thb: 100, category: 'Food' }];
+      if (path === '/branches') return [{ branch_code: 'BR-02', branch_name: 'A' }];
+      if (path.includes('/payment-accounts')) return [];
+      if (path === '/auth/pos-operators') return [
+        { user_code: 'USER', full_name: 'Cashier', role_code: 'CASHIER' },
+        { user_code: 'USER-2', full_name: 'Second Cashier', role_code: 'CASHIER' },
+      ];
+      if (path === '/pos/shifts/current') return { shift_code: 'SHIFT-1', status: 'OPEN', opened_at: '2026-12-07T01:00:00Z' };
+      if (path === '/auth/pos-unlock') return operatorSession;
+      return { discount: 0 };
+    });
+    render(<PosPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /ทดสอบ/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'ล็อกหน้าจอและสลับผู้ปฏิบัติงาน' }));
+
+    expect(await screen.findByText('SHIFT-1')).toBeTruthy();
+    expect(sessionStorage.getItem('dailywell-pos-locked')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: /Second Cashier/ }));
+    for (const digit of ['1', '2', '3', '4', '5', '6']) fireEvent.click(screen.getByRole('button', { name: digit }));
+    fireEvent.click(screen.getByRole('button', { name: 'ยืนยันและสลับผู้ปฏิบัติงาน' }));
+
+    await screen.findByText('หน้าร้าน POS');
+    expect(setSession).toHaveBeenCalledWith(operatorSession);
+    expect(sessionStorage.getItem('dailywell-pos-locked')).toBeNull();
+    expect(within(screen.getByRole('complementary')).getByText('ทดสอบ')).toBeTruthy();
+    const unlockCall = vi.mocked(apiRequest).mock.calls.find(([path]) => path === '/auth/pos-unlock');
+    expect(JSON.parse(String(unlockCall?.[1]?.body))).toEqual({ userCode: 'USER-2', pin: '123456' });
   });
 
   it('renders external menu images without requiring an optimizer host allowlist', async () => {

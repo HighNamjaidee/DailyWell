@@ -184,7 +184,7 @@ CREATE TABLE IF NOT EXISTS monthly_financial_actuals_and_cashflow (
 CREATE TABLE IF NOT EXISTS users (
     user_id         BIGSERIAL PRIMARY KEY,
     user_code       VARCHAR(40) NOT NULL UNIQUE,
-    shop_code       VARCHAR(40) NOT NULL REFERENCES tenants(shop_code),
+    shop_code       VARCHAR(40) REFERENCES tenants(shop_code),
     branch_scope    VARCHAR(32) NOT NULL DEFAULT 'ALL',
     full_name       VARCHAR(150) NOT NULL,
     email           VARCHAR(180),
@@ -818,7 +818,7 @@ ON CONFLICT (branch_code, month_no) DO NOTHING;
 INSERT INTO users (
     user_code, shop_code, branch_scope, full_name, email, role_code, is_active, last_login_at
 ) VALUES
-    ('USR-SUPER-01', 'SHP-DAILYWELL', 'ALL', 'System Super Admin', 'superadmin@dailywell.app', 'SUPER_ADMIN', TRUE, NOW()),
+    ('USR-SUPER-01', NULL, 'ALL', 'System Super Admin', 'superadmin@dailywell.app', 'SUPER_ADMIN', TRUE, NOW()),
     ('USR-OWNER-01', 'SHP-DAILYWELL', 'ALL', 'DailyWell Owner', 'owner@dailywell.app', 'OWNER', TRUE, NOW()),
     ('USR-MGR-01',   'SHP-DAILYWELL', 'BR-02', 'Branch Manager BR-02', 'manager@dailywell.app', 'MANAGER', TRUE, NOW()),
     ('USR-CASH-01',  'SHP-DAILYWELL', 'BR-02', 'Front Cashier BR-02', 'cashier@dailywell.app', 'CASHIER', TRUE, NOW())
