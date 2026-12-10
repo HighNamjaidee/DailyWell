@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, BookOpenText, Calculator, Image as ImageIcon, LoaderCircle, Plus, Printer, Trash2, X } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
 
-export type CatalogCategory = { category_id: number; category_name: string; sort_order: number; is_active: boolean };
+export type CatalogCategory = { category_id: number; category_name: string; product_prefix: string; sort_order: number; is_active: boolean };
 export type CatalogTag = { tag_id: number; tag_name: string; sort_order?: number; is_active?: boolean };
 export type Ingredient = {
   ingredient_id: number | string;
@@ -20,6 +20,7 @@ export type Ingredient = {
 export type BomSummary = { item_name: string; qty_per_unit: number | string; recipe_unit: string };
 export type CatalogMenu = {
   menu_id: number | string;
+  product_code: string;
   menu_name: string;
   category: string;
   category_id: number | null;
@@ -29,6 +30,7 @@ export type CatalogMenu = {
   ingredient_and_packaging_cost?: number | string;
   image_url?: string | null;
   is_active: boolean;
+  stock_deduction_enabled: boolean;
   serving_unit?: string;
   description?: string;
   seasons?: string[];
@@ -58,6 +60,7 @@ type Draft = {
   target_gp_percent: number;
   image_url: string;
   is_active: boolean;
+  stock_deduction_enabled: boolean;
   serving_unit: string;
   description: string;
   seasons: string[];
@@ -104,6 +107,7 @@ function createDraft(menu: CatalogMenu | null, categories: CatalogCategory[]): D
     target_gp_percent: numberValue(menu?.target_gp_percent, 49.47),
     image_url: menu?.image_url ?? '',
     is_active: menu?.is_active ?? true,
+    stock_deduction_enabled: menu?.stock_deduction_enabled ?? false,
     serving_unit: menu?.serving_unit ?? 'กล่อง',
     description: menu?.description ?? '',
     seasons: Array.isArray(menu?.seasons) && menu.seasons.length ? menu.seasons : ['YEAR_ROUND'],
@@ -285,6 +289,7 @@ export function RecipeEditorModal({ menu, categories, tags, role, onClose, onSav
       image_url: draft.image_url.trim() || null,
       description: draft.description.trim(),
       is_active: draft.is_active,
+      stock_deduction_enabled: draft.stock_deduction_enabled,
       seasons: draft.seasons,
       prep_steps: draft.prep_steps,
       tags: draft.tags,
@@ -330,7 +335,7 @@ export function RecipeEditorModal({ menu, categories, tags, role, onClose, onSav
             <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-[var(--border-soft)] bg-[var(--accent-soft)] text-[var(--accent)]"><BookOpenText className="h-5 w-5" /></div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                {menu && <span className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-subtle)] px-2 py-1 font-bold">#{menu.menu_id}</span>}
+                {menu && <span className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-subtle)] px-2 py-1 font-bold">{menu.product_code}</span>}
                 <span className={`rounded-full px-2.5 py-1 font-semibold ${draft.is_active ? 'bg-[var(--accent-soft)] text-[var(--text-primary)]' : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'}`}>{draft.is_active ? '● เปิดขาย' : 'พักการขาย'}</span>
               </div>
               <h2 id="recipe-editor-title" className="mt-1 truncate text-lg font-extrabold text-[var(--text-primary)]">{draft.menu_name || (isNew ? 'เพิ่มเมนูใหม่' : menu?.menu_name)}</h2>
@@ -456,6 +461,14 @@ export function RecipeEditorModal({ menu, categories, tags, role, onClose, onSav
                 <label className="block text-sm font-semibold text-[var(--text-primary)]">สถานะจำหน่าย<select className={fieldClass} value={draft.is_active ? 'ON_SALE' : 'PAUSED'} onChange={(event) => updateDraft('is_active', event.target.value === 'ON_SALE')}><option value="ON_SALE">เปิดขายอยู่</option><option value="PAUSED">พักการขาย</option></select></label>
               </div>
               <fieldset className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-subtle)] p-4">
+                <legend className="px-1 text-sm font-bold text-[var(--text-primary)]">การตัดสต็อก</legend>
+                <label className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+                  <input aria-label="เปิดการตัดสต็อกตามสูตร BOM" type="checkbox" className="accent-[var(--accent)]" checked={draft.stock_deduction_enabled} onChange={(event) => updateDraft('stock_deduction_enabled', event.target.checked)} />
+                  ตัดสต็อกตามสูตร BOM เมื่อยืนยันการขาย
+                </label>
+                <p className="mt-2 text-xs text-[var(--text-secondary)]">ปิดไว้เป็นค่าเริ่มต้น: ระบบจะไม่ตรวจและไม่ตัดสต็อกของสินค้านี้</p>
+              </fieldset>
+              <fieldset className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-subtle)] p-4">
                 <legend className="px-1 text-sm font-bold text-[var(--text-primary)]">ฤดูกาลที่มีขาย</legend>
                 <p className="mb-3 text-xs text-[var(--text-secondary)]">เลือกได้หลายฤดูกาล ใช้เป็นตัวกรองในแค็ตตาล็อก</p>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -480,7 +493,7 @@ export function RecipeEditorModal({ menu, categories, tags, role, onClose, onSav
 
         <article className="hidden print:block print:px-10 print:py-8">
           <h1 className="text-2xl font-bold">{draft.menu_name}</h1>
-          <p className="mt-2 text-sm">{menu ? `รหัสเมนู ${menu.menu_id} · ` : ''}{categories.find((category) => String(category.category_id) === draft.category_id)?.category_name || menu?.category || '-'} · {draft.is_active ? 'เปิดขาย' : 'พักการขาย'}</p>
+          <p className="mt-2 text-sm">{menu ? `รหัสสินค้า ${menu.product_code} · ` : ''}{categories.find((category) => String(category.category_id) === draft.category_id)?.category_name || menu?.category || '-'} · {draft.is_active ? 'เปิดขาย' : 'พักการขาย'}</p>
           {canViewFinancials && <p className="mt-2 text-sm">{`ราคาขาย ${currency(draft.pos_price_thb)} · ต้นทุน ${currency(totalCost)} · GP ${posGp.toFixed(1)}%`}</p>}
           {draft.description && <p className="mt-4 text-sm">{draft.description}</p>}
           <h2 className="mt-6 border-b pb-2 text-lg font-bold">ส่วนผสม BOM</h2>

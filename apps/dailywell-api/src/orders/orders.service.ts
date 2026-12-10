@@ -7,7 +7,7 @@ import { decryptSecret } from '../common/secret-encryption.js';
 import { nextRunningCode } from '../common/running-numbers.js';
 
 interface AuthContext { userCode: string; shopCode: string; role: string; branchCode: string }
-interface OrderItemInput { menu_id: string; qty?: number; order_qty?: number; customer_note?: string }
+interface OrderItemInput { menu_id: string; qty?: number; order_qty?: number; customer_note?: string; order_type?: string }
 
 @Injectable()
 export class OrdersService {
@@ -29,29 +29,42 @@ export class OrdersService {
       ? (body.items as OrderItemInput[])
       : [];
     if (!items.length) throw new BadRequestException('items are required');
+    const paymentMethod = this.parsePaymentMethod(body.payment_method);
+    const orderType = this.parseOrderType(body.order_type);
+    const deliveryPlatform = this.parseDeliveryPlatform(body.delivery_platform);
+    const redeemPoints = body.redeem_points === true;
+    const cashReceived = this.parseCashReceived(body.cash_received_thb);
 
     return this.database.transaction(async (client) => {
       await this.ensureBranch(client, context.shopCode, branchCode);
       const memberId = await this.resolveMemberId(client, context.shopCode, body.member_id);
+      const member = memberId
+        ? await this.getMemberForOrder(client, context.shopCode, memberId, false)
+        : null;
 
       const review = await client.query(
         `INSERT INTO dailywell.customer_order_reviews
          (shop_code, branch_code, member_id, customer_name,
           payment_method, pkg_promo_code, subtotal_thb, discount_thb,
-          pkg_promo_thb, net_total_thb, status)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'DRAFT')
+          pkg_promo_thb, net_total_thb, status, redeem_points, order_type,
+          delivery_platform, cash_received_thb)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'DRAFT',$11,$12,$13,$14)
          RETURNING *`,
         [
           context.shopCode,
           branchCode,
           memberId,
           body.customer_name ?? 'ลูกค้าทั่วไป',
-          body.payment_method ?? 'PROMPTPAY_TRANSFER',
+          paymentMethod,
           body.pkg_promo_code ?? null,
           0,
           0,
           0,
           0,
+          redeemPoints,
+          orderType,
+          deliveryPlatform,
+          paymentMethod === 'CASH' ? cashReceived : null,
         ],
       );
       const reviewId = Number(review.rows[0].review_id);
@@ -89,8 +102,8 @@ export class OrdersService {
         await client.query(
           `INSERT INTO dailywell.customer_order_review_items
            (review_id, menu_id, menu_name, serving_unit, unit_price_thb,
-            order_qty, customer_note, review_action, line_total_thb)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,'KEEP',$8)`,
+            order_qty, customer_note, review_action, line_total_thb, order_type)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,'KEEP',$8,$9)`,
           [
             reviewId,
             input.menu_id,
@@ -100,30 +113,57 @@ export class OrdersService {
             qty,
             input.customer_note ?? null,
             lineTotal,
+            this.parseOrderType(input.order_type ?? orderType),
           ],
         );
       }
 
-      const promotion = await this.promos.evaluate(
-        context,
-        { branch_code: branchCode, cart },
-        client,
-      );
+      const manualDiscount = this.parseManualDiscount(body.manual_discount_thb, subtotal);
+      const manualOnly = manualDiscount > 0;
+      if (manualOnly && redeemPoints) {
+        throw new BadRequestException('Manual discounts cannot be combined with point redemption');
+      }
+      const promotion = manualOnly
+        ? { discount: 0, promotions: [] }
+        : await this.promos.evaluate(
+          context,
+          { branch_code: branchCode, cart },
+          client,
+        );
       const pkgPromo = Number(promotion.discount);
-      const netTotal = Math.max(0, subtotal - pkgPromo);
+      const memberDiscount = !manualOnly && member
+        ? this.getMemberDiscount(subtotal, member.tier_code)
+        : 0;
+      if (redeemPoints && (!member || Number(member.points_balance) < 100)) {
+        throw new BadRequestException('Member needs at least 100 points to redeem');
+      }
+      const redeemDiscount = !manualOnly && redeemPoints ? 20 : 0;
+      const discount = memberDiscount + redeemDiscount + manualDiscount;
+      const netTotal = PromoEvaluatorNet(subtotal, discount + pkgPromo);
+      const cashChange = paymentMethod === 'CASH' && cashReceived !== null
+        ? Math.max(0, cashReceived - netTotal)
+        : null;
+      if (paymentMethod === 'CASH' && cashReceived !== null && cashReceived < netTotal) {
+        throw new BadRequestException('Cash received is less than the order total');
+      }
 
       await client.query(
         `UPDATE dailywell.customer_order_reviews
-         SET subtotal_thb=$1, discount_thb=$2, pkg_promo_thb=$3, net_total_thb=$4, updated_at=NOW()
-         WHERE review_id=$5`,
-        [subtotal, 0, pkgPromo, netTotal, reviewId],
+         SET subtotal_thb=$1, discount_thb=$2, pkg_promo_thb=$3,
+             net_total_thb=$4, cash_change_thb=$5, manual_discount_thb=$6,
+             updated_at=NOW()
+         WHERE review_id=$7`,
+        [subtotal, discount, pkgPromo, netTotal, cashChange, manualDiscount, reviewId],
       );
 
       return {
         review_id: reviewId,
         branch_code: branchCode,
         subtotal,
-        discount: 0,
+        discount,
+        member_discount_thb: memberDiscount,
+        points_discount_thb: redeemDiscount,
+        manual_discount_thb: manualDiscount,
         pkg_promo_thb: pkgPromo,
         net_total_thb: netTotal,
         promotions: promotion.promotions,
@@ -193,7 +233,7 @@ export class OrdersService {
 
       const items = await client.query(
         `SELECT review_item_id, menu_id, menu_name, serving_unit, unit_price_thb,
-              order_qty, customer_note, review_action
+              order_qty, customer_note, review_action, order_type
        FROM dailywell.customer_order_review_items
        WHERE review_id=$1`,
         [reviewId],
@@ -210,6 +250,7 @@ export class OrdersService {
               ? Number(item.order_qty)
               : Number(item.order_qty),
           customer_note: item.customer_note ? String(item.customer_note) : null,
+          order_type: String(item.order_type),
         }));
 
       if (!paidItems.length)
@@ -220,6 +261,11 @@ export class OrdersService {
         member_id: row.member_id,
         customer_name: row.customer_name,
         payment_method: row.payment_method,
+        manual_discount_thb: row.manual_discount_thb,
+        redeem_points: row.redeem_points,
+        order_type: row.order_type,
+        delivery_platform: row.delivery_platform,
+        cash_received_thb: row.cash_received_thb,
         items: paidItems,
       });
 
@@ -254,6 +300,11 @@ export class OrdersService {
       ? (body.items as OrderItemInput[])
       : [];
     if (!inputs.length) throw new BadRequestException('items are required');
+    const paymentMethod = this.parsePaymentMethod(body.payment_method ?? 'CASH');
+    const orderType = this.parseOrderType(body.order_type);
+    const deliveryPlatform = this.parseDeliveryPlatform(body.delivery_platform);
+    const redeemPoints = body.redeem_points === true;
+    const cashReceived = this.parseCashReceived(body.cash_received_thb);
 
     await this.ensureBranch(client, context.shopCode, branchCode);
 
@@ -270,6 +321,7 @@ export class OrdersService {
       qty: number;
       price: number;
       note: string | null;
+      orderType: string;
     }> = [];
 
     for (const input of inputs) {
@@ -297,39 +349,80 @@ export class OrdersService {
         qty,
         price,
         note: input.customer_note ?? null,
+        orderType: this.parseOrderType(input.order_type ?? orderType),
       });
     }
 
-    const promotion = await this.promos.evaluate(
-      context,
-      { branch_code: branchCode, cart },
-      client,
-    );
+    const manualDiscount = this.parseManualDiscount(body.manual_discount_thb, subtotal);
+    const manualOnly = manualDiscount > 0;
+    if (manualOnly && redeemPoints) {
+      throw new BadRequestException('Manual discounts cannot be combined with point redemption');
+    }
+    const promotion = manualOnly
+      ? { discount: 0, promotions: [] }
+      : await this.promos.evaluate(
+        context,
+        { branch_code: branchCode, cart },
+        client,
+      );
     const pkgPromo = Number(promotion.discount);
-    const netTotal = PromoEvaluatorNet(subtotal, pkgPromo);
     const memberId = await this.resolveMemberId(client, context.shopCode, body.member_id);
+    const member = memberId
+      ? await this.getMemberForOrder(client, context.shopCode, memberId, true)
+      : null;
+    if (redeemPoints && (!member || Number(member.points_balance) < 100)) {
+      throw new BadRequestException('Member needs at least 100 points to redeem');
+    }
+    const memberDiscount = !manualOnly && member
+      ? this.getMemberDiscount(subtotal, member.tier_code)
+      : 0;
+    const pointsDiscount = !manualOnly && redeemPoints ? 20 : 0;
+    const discount = memberDiscount + pointsDiscount + manualDiscount;
+    const netTotal = PromoEvaluatorNet(subtotal, discount + pkgPromo);
+    if (paymentMethod === 'CASH' && cashReceived !== null && cashReceived < netTotal) {
+      throw new BadRequestException('Cash received is less than the order total');
+    }
+    if (paymentMethod !== 'CASH' && cashReceived !== null) {
+      throw new BadRequestException('Cash received is only valid for cash payments');
+    }
+    const cashChange = paymentMethod === 'CASH' && cashReceived !== null
+      ? Math.max(0, cashReceived - netTotal)
+      : null;
+    const shiftResult = await client.query(
+      `SELECT shift_id FROM dailywell.pos_shifts
+       WHERE shop_code=$1 AND branch_code=$2 AND status='OPEN' AND is_deleted=FALSE
+       ORDER BY opened_at DESC LIMIT 1 FOR UPDATE`,
+      [context.shopCode, branchCode],
+    );
+    const shiftId = shiftResult.rows[0]?.shift_id ?? null;
 
     const orderCode = await nextRunningCode(client, context.shopCode, 'order');
     const order = await client.query(
       `INSERT INTO dailywell.pos_orders
-         (order_code, shop_code, branch_code, member_id, customer_name,
+         (order_code, shop_code, branch_code, shift_id, member_id, customer_name,
           payment_method, transfer_status, transfer_ref_no, subtotal_thb,
-          discount_thb, pkg_promo_thb, net_total_thb, order_status)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'CONFIRMED')
+          discount_thb, pkg_promo_thb, net_total_thb, order_status,
+          order_type, delivery_platform, cash_received_thb, cash_change_thb)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'CONFIRMED',$14,$15,$16,$17)
          RETURNING *`,
       [
         orderCode,
         context.shopCode,
         branchCode,
+        shiftId,
         memberId,
         body.customer_name ?? 'ลูกค้าทั่วไป',
-        body.payment_method ?? 'CASH',
-        body.transfer_status ?? (body.payment_method === 'PROMPTPAY_TRANSFER' ? 'PENDING_TRANSFER' : 'NOT_APPLICABLE'),
+        paymentMethod,
+        body.transfer_status ?? (paymentMethod === 'PROMPTPAY_TRANSFER' ? 'PENDING_TRANSFER' : 'NOT_APPLICABLE'),
         body.transfer_ref_no ?? null,
         subtotal,
-        0,
+        discount,
         pkgPromo,
         netTotal,
+        orderType,
+        deliveryPlatform,
+        paymentMethod === 'CASH' ? cashReceived : null,
+        cashChange,
       ],
     );
     const orderId = Number(order.rows[0].order_id);
@@ -353,19 +446,19 @@ export class OrdersService {
         await client.query(
           `INSERT INTO dailywell.pos_order_items
              (order_id, menu_id, menu_name, serving_unit, unit_price_thb, qty,
-              customer_note, line_total_thb)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+              customer_note, line_total_thb, order_type)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
           [orderId, item.menuId, item.menuName, item.servingUnit, item.price, paidQty,
-            item.note, item.price * paidQty],
+            item.note, item.price * paidQty, item.orderType],
         );
       }
       if (freeQty > 0) {
         await client.query(
           `INSERT INTO dailywell.pos_order_items
              (order_id, menu_id, menu_name, serving_unit, unit_price_thb, qty,
-              customer_note, line_total_thb)
-             VALUES ($1,$2,$3,$4,0,$5,'PROMO_FREE',0)`,
-          [orderId, item.menuId, item.menuName, item.servingUnit, freeQty],
+              customer_note, line_total_thb, order_type)
+             VALUES ($1,$2,$3,$4,0,$5,'PROMO_FREE',0,$6)`,
+          [orderId, item.menuId, item.menuName, item.servingUnit, freeQty, item.orderType],
         );
       }
       await this.deductBom(
@@ -380,15 +473,16 @@ export class OrdersService {
     }
 
     for (const freeLine of additionalFreeLines) {
+      const freeLineOrderType = normalized.find((item) => item.menuId === freeLine.menuId)?.orderType ?? orderType;
       await client.query(
         `INSERT INTO dailywell.pos_order_items
            (order_id, menu_id, menu_name, serving_unit, unit_price_thb, qty,
-            customer_note, line_total_thb)
+            customer_note, line_total_thb, order_type)
            SELECT $1, menu_id, menu_name, serving_unit, 0, $2,
-                  'PROMO_FREE', 0
+                  'PROMO_FREE', 0, $5
            FROM dailywell.menu_items
            WHERE shop_code=$3 AND menu_id=$4 AND is_deleted=FALSE`,
-        [orderId, freeLine.quantity, context.shopCode, freeLine.menuId],
+        [orderId, freeLine.quantity, context.shopCode, freeLine.menuId, freeLineOrderType],
       );
       await this.deductBom(
         client,
@@ -401,14 +495,50 @@ export class OrdersService {
       );
     }
 
+    const pointsEarned = member ? Math.floor(netTotal / 25) : 0;
+    if (member) {
+      await client.query(
+        `UPDATE dailywell.members
+         SET points_balance=points_balance-$1+$2,
+             total_spend_thb=total_spend_thb+$3, updated_at=NOW()
+         WHERE shop_code=$4 AND member_id=$5`,
+        [redeemPoints ? 100 : 0, pointsEarned, netTotal, context.shopCode, memberId],
+      );
+      if (redeemPoints) {
+        await client.query(
+          `INSERT INTO dailywell.point_ledger
+           (shop_code, branch_code, member_id, entry_type, points_delta,
+            promo_cost_thb, reference_code, note)
+           VALUES ($1,$2,$3,'REDEEM',-100,20,$4,'POS redemption')`,
+          [context.shopCode, branchCode, memberId, orderCode],
+        );
+      }
+      if (pointsEarned > 0) {
+        await client.query(
+          `INSERT INTO dailywell.point_ledger
+           (shop_code, branch_code, member_id, entry_type, points_delta,
+            promo_cost_thb, reference_code, note)
+           VALUES ($1,$2,$3,'EARN',$4,0,$5,'POS order points')`,
+          [context.shopCode, branchCode, memberId, pointsEarned, orderCode],
+        );
+      }
+    }
+
     return {
       order_id: orderId,
       order_code: orderCode,
       branch_code: branchCode,
       subtotal,
-      discount: 0,
+      discount,
+      member_discount_thb: memberDiscount,
+      points_discount_thb: pointsDiscount,
+      manual_discount_thb: manualDiscount,
       pkg_promo_thb: pkgPromo,
       net_total_thb: netTotal,
+      points_earned: pointsEarned,
+      points_balance: member
+        ? Number(member.points_balance) - (redeemPoints ? 100 : 0) + pointsEarned
+        : undefined,
       promotions: promotion.promotions,
     };
   }
@@ -634,6 +764,7 @@ export class OrdersService {
          COALESCE(sum(net_total_thb),0) AS net_sales_thb,
          COALESCE(sum(CASE WHEN payment_method='CASH' THEN net_total_thb ELSE 0 END),0) AS cash_sales_thb,
          COALESCE(sum(CASE WHEN payment_method='PROMPTPAY_TRANSFER' THEN net_total_thb ELSE 0 END),0) AS transfer_sales_thb,
+         COALESCE(sum(CASE WHEN payment_method='DELIVERY_PLATFORM' THEN net_total_thb ELSE 0 END),0) AS platform_sales_thb,
          COALESCE(sum(CASE WHEN payment_method='PACKAGE_PASS' THEN net_total_thb ELSE 0 END),0) AS package_redeem_thb
        FROM dailywell.pos_orders
        WHERE shop_code=$1 AND branch_code=$2 AND shift_id=$3
@@ -654,8 +785,8 @@ export class OrdersService {
         `INSERT INTO dailywell.shift_z_reports
          (shift_id, shop_code, branch_code, total_orders_count,
           gross_sales_thb, discount_total_thb, net_sales_thb, cash_sales_thb,
-          transfer_sales_thb, package_redeem_thb)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+          transfer_sales_thb, package_redeem_thb, platform_sales_thb)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
          RETURNING *`,
         [
           shiftId,
@@ -668,6 +799,7 @@ export class OrdersService {
           Number(sums.cash_sales_thb),
           Number(sums.transfer_sales_thb),
           Number(sums.package_redeem_thb),
+          Number(sums.platform_sales_thb),
         ],
       );
       return z.rows[0];
@@ -783,8 +915,9 @@ export class OrdersService {
     const scopedBranch = this.scopedBranch(context, branchCode);
     const result = await this.database.query(
       `SELECT o.order_id, o.order_code, o.branch_code, o.confirmed_at, o.prep_status,
+              o.order_type, o.delivery_platform,
               COALESCE(json_agg(json_build_object('menu_name', i.menu_name, 'serving_unit', i.serving_unit,
-                'qty', i.qty, 'customer_note', i.customer_note) ORDER BY i.order_item_id)
+                'qty', i.qty, 'customer_note', i.customer_note, 'order_type', i.order_type) ORDER BY i.order_item_id)
                 FILTER (WHERE i.order_item_id IS NOT NULL), '[]'::json) AS items
        FROM dailywell.pos_orders o
        LEFT JOIN dailywell.pos_order_items i ON i.order_id=o.order_id
@@ -913,6 +1046,74 @@ export class OrdersService {
     return memberId;
   }
 
+  private async getMemberForOrder(
+    client: pg.PoolClient,
+    shopCode: string,
+    memberId: string,
+    lock: boolean,
+  ) {
+    const result = await client.query(
+      `SELECT member_id, tier_code, points_balance
+       FROM dailywell.members
+       WHERE shop_code=$1 AND member_id=$2 AND is_deleted=FALSE
+       ${lock ? 'FOR UPDATE' : ''}`,
+      [shopCode, memberId],
+    );
+    if (!result.rows.length) throw new BadRequestException('Member not found');
+    return result.rows[0] as { member_id: string; tier_code: string; points_balance: number | string };
+  }
+
+  private parsePaymentMethod(value: unknown) {
+    const method = String(value ?? 'PROMPTPAY_TRANSFER');
+    if (!['PROMPTPAY_TRANSFER', 'CASH', 'PACKAGE_PASS', 'DELIVERY_PLATFORM'].includes(method)) {
+      throw new BadRequestException('Invalid payment_method');
+    }
+    return method;
+  }
+
+  private parseOrderType(value: unknown) {
+    const type = String(value ?? 'DINE_IN');
+    if (!['DINE_IN', 'TAKEAWAY', 'DELIVERY'].includes(type)) {
+      throw new BadRequestException('Invalid order_type');
+    }
+    return type;
+  }
+
+  private parseDeliveryPlatform(value: unknown) {
+    const platform = String(value ?? 'ร้านจัดส่งเอง');
+    if (!['ร้านจัดส่งเอง', 'LINE MAN', 'GrabFood', 'Robinhood', 'ShopeeFood'].includes(platform)) {
+      throw new BadRequestException('Invalid delivery_platform');
+    }
+    return platform;
+  }
+
+  private parseCashReceived(value: unknown): number | null {
+    if (value === undefined || value === null || value === '') return null;
+    const amount = Number(value);
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw new BadRequestException('Invalid cash_received_thb');
+    }
+    return amount;
+  }
+
+  private parseManualDiscount(value: unknown, subtotal: number): number {
+    if (value === undefined || value === null || value === '') return 0;
+    if ((typeof value !== 'number' && typeof value !== 'string') || (typeof value === 'string' && !value.trim())) {
+      throw new BadRequestException('Invalid manual_discount_thb');
+    }
+    const amount = Number(value);
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw new BadRequestException('Invalid manual_discount_thb');
+    }
+    const rounded = Math.round((amount + Number.EPSILON) * 100) / 100;
+    if (rounded > subtotal) throw new BadRequestException('Manual discount exceeds subtotal');
+    return rounded;
+  }
+
+  private getMemberDiscount(subtotal: number, tierCode: string) {
+    return tierCode.toUpperCase() === 'GOLD' ? Math.round(subtotal * 0.05) : 0;
+  }
+
   private scopedBranch(
     context: AuthContext,
     requested?: string,
@@ -939,6 +1140,9 @@ export class OrdersService {
               i.pack_to_recipe_qty, i.yield_percent
        FROM dailywell.recipe_bom b
        JOIN dailywell.ingredients_catalog i ON i.ingredient_id=b.ingredient_id
+       JOIN dailywell.menu_items m
+         ON m.shop_code=b.shop_code AND m.menu_id=b.menu_id
+        AND m.stock_deduction_enabled=TRUE
        WHERE b.shop_code=$1 AND b.menu_id=$2 AND b.is_deleted=FALSE`,
       [context.shopCode, menuId],
     );

@@ -24,16 +24,32 @@ export class LoyaltyService {
     if (!body.full_name || !body.phone) throw new BadRequestException('full_name and phone are required');
     if (body.line_user_id !== undefined) throw new BadRequestException('LINE accounts must be linked through the verified flow');
 
-    const result = await this.database.query(
-      `INSERT INTO dailywell.members
-       (shop_code, full_name, phone, line_user_id, tier_code,
-        points_balance, total_spend_thb)
-       VALUES ($1,$2,$3,NULL,$4,0,0)
-       RETURNING *`,
-      [context.shopCode, body.full_name, body.phone, body.tier_code ?? 'MEMBER'],
-    );
-    await this.audit(context, 'CREATE_MEMBER', 'members', String(result.rows[0].member_id), body);
-    return result.rows[0];
+    return this.database.transaction(async (client) => {
+      const result = await client.query(
+        `INSERT INTO dailywell.members
+         (shop_code, full_name, phone, line_user_id, tier_code,
+          points_balance, total_spend_thb)
+         VALUES ($1,$2,$3,NULL,$4,20,0)
+         RETURNING *`,
+        [context.shopCode, body.full_name, body.phone, body.tier_code ?? 'MEMBER'],
+      );
+      const member = result.rows[0] as Record<string, unknown>;
+      await client.query(
+        `INSERT INTO dailywell.point_ledger
+         (shop_code, branch_code, member_id, entry_type, points_delta,
+          promo_cost_thb, note)
+         VALUES ($1,$2,$3,'EARN',20,0,'POS member welcome points')`,
+        [context.shopCode, context.branchCode === 'ALL' ? null : context.branchCode, member.member_id],
+      );
+      await client.query(
+        `INSERT INTO dailywell.audit_logs
+         (shop_code, branch_code, actor_user_code, actor_role_code, action_type,
+          target_table, target_id, after_data)
+         VALUES ($1,$2,$3,$4,'CREATE_MEMBER','members',$5,$6::jsonb)`,
+        [context.shopCode, context.branchCode, context.userCode, context.role, String(member.member_id), JSON.stringify(body)],
+      );
+      return member;
+    });
   }
 
   async redeemPoints(context: AuthContext, memberId: string, points: number, referenceCode?: string) {

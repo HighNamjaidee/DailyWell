@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "dev": "concurrently \"npm run start --prefix api\" \"npm run dev --prefix web\"",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "deployPrisma": "cd apps/dailywell-api && pnpm prisma:deploy && pnpm prisma migrate deploy"
   },
   "keywords": [],
   "author": "",

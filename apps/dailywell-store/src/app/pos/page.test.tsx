@@ -4,7 +4,9 @@ import { hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiRequest, getActualSession, getSession, setSession } from '@/lib/api';
+import { POS_PREVIEW_READY, POS_PREVIEW_SNAPSHOT, POS_PREVIEW_STORAGE_KEY } from '@/lib/pos-preview';
 import PosPage from './page';
+import PosPreviewPage from '../pos-preview/page';
 
 vi.mock('next/navigation', () => {
   const router = { replace: vi.fn() };
@@ -27,6 +29,8 @@ describe('POS', () => {
     vi.mocked(getSession).mockReturnValue(session);
     vi.mocked(apiRequest).mockImplementation(async (path) => {
       if (path === '/menu-items') return [{ menu_id: 'M1', menu_name: 'ทดสอบ', pos_price_thb: 100, category: 'Food' }];
+      if (path.startsWith('/promo-packages/customer-slides')) return { branch_scope: 'BR-02', slide_duration_seconds: 4.5, recommended_menu_ids: [], slides: [] };
+      if (path === '/promo-packages') return [];
       if (path === '/branches') return [{ branch_code: 'BR-02', branch_name: 'A' }, { branch_code: 'BR-03', branch_name: 'B' }];
       if (path.includes('/payment-accounts')) return [];
       if (path === '/auth/switch-branch') throw new Error('denied');
@@ -37,6 +41,7 @@ describe('POS', () => {
   afterEach(() => {
     cleanup();
     vi.resetAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('uses the session branch and does not provide branch switching on POS', async () => {
@@ -45,6 +50,218 @@ describe('POS', () => {
     expect(screen.queryByRole('combobox', { name: 'สาขา' })).toBeNull();
     expect(apiRequest).not.toHaveBeenCalledWith('/auth/switch-branch', expect.anything());
     expect(setSession).not.toHaveBeenCalled();
+  });
+
+  it('shows a hover label for icon-only header actions', async () => {
+    render(<PosPage />);
+    const previewButton = await screen.findByRole('button', { name: 'หน้าพรีวิวลูกค้า' });
+    const tooltip = Array.from(previewButton.querySelectorAll('span')).find((span) => span.textContent === 'หน้าพรีวิวลูกค้า');
+    expect(tooltip?.className).toContain('group-hover:block');
+    expect(tooltip?.className).toContain('group-focus-visible:block');
+  });
+
+  it('shows distinct delivery platform names in the selector', async () => {
+    render(<PosPage />);
+    const selector = await screen.findByRole('combobox', { name: 'เลือกช่องทางเดลิเวอรี่' }) as HTMLSelectElement;
+    expect(Array.from(selector.options).map((option) => option.textContent)).toEqual([
+      'ร้านจัดส่งเอง', 'LINE MAN', 'GrabFood', 'Robinhood', 'ShopeeFood',
+    ]);
+  });
+
+  it('uses the compact prototype dimensions for tag filters', async () => {
+    const original = vi.mocked(apiRequest).getMockImplementation()!;
+    vi.mocked(apiRequest).mockImplementation((path, options) => path === '/menu-items' ? Promise.resolve([
+      { menu_id: 'M1', menu_name: 'ทดสอบ', pos_price_thb: 100, category: 'Food', tags: [{ tag_id: 1, tag_name: '#ขายดี' }] },
+    ]) as never : original(path, options));
+    render(<PosPage />);
+    const tag = await screen.findByRole('button', { name: '#ขายดี' });
+    expect(tag.className).toContain('py-0.5');
+    expect(tag.style.fontSize).toBe('75%');
+    const menuCard = within(await screen.findByRole('button', { name: /ทดสอบ/ }));
+    expect(menuCard.getByText('ทดสอบ').className).toContain('text-sm');
+    expect(menuCard.getByText('฿100').className).toContain('text-sm');
+    fireEvent.click(screen.getByRole('button', { name: 'แสดงการ์ดแบบปกติ' }));
+    expect(menuCard.getByText('ทดสอบ').className).toContain('text-base');
+    expect(menuCard.getByText('฿100').className).toContain('text-base');
+    const priceSummary = screen.getByText('ยอดรวมย่อย (Subtotal)').parentElement?.parentElement;
+    expect(priceSummary?.className).toContain('text-sm');
+    expect(priceSummary?.querySelector('strong.text-3xl')).toBeTruthy();
+  });
+
+  it('requires an active account before reviewing a transfer payment', async () => {
+    render(<PosPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /ทดสอบ/ }));
+    fireEvent.click(screen.getByRole('button', { name: '2. ข้อมูล & ชำระเงิน' }));
+    fireEvent.click(screen.getByRole('button', { name: /โอน \/ QR/ }));
+    expect((await screen.findByRole('alert')).textContent).toContain('ยังไม่มีบัญชีรับโอนที่เปิดใช้งาน');
+    expect((screen.getByRole('button', { name: 'แสดง QR code' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('confirms cash payment in one click and updates the customer preview', async () => {
+    const original = vi.mocked(apiRequest).getMockImplementation()!;
+    vi.mocked(apiRequest).mockImplementation((path, options) => {
+      if (path === '/order-reviews') return Promise.resolve({ review_id: 9, subtotal: 100, pkg_promo_thb: 0, net_total_thb: 100 }) as never;
+      if (path === '/order-reviews/9/confirm') return Promise.resolve({ order_id: 9, order_code: 'POS-9', net_total_thb: 100 }) as never;
+      return original(path, options);
+    });
+    render(<><PosPage /><PosPreviewPage /></>);
+    fireEvent.click(await screen.findByRole('button', { name: /ทดสอบ/ }));
+    const cart = within(screen.getByRole('complementary'));
+    expect(cart.getByText('ทดสอบ').className).toContain('text-base');
+    expect(cart.getAllByText('฿100')[0].className).toContain('text-base');
+    expect(screen.getByTitle('คลิกเพื่อเปลี่ยนประเภทออเดอร์').style.fontSize).toBe('75%');
+    fireEvent.click(screen.getByRole('button', { name: 'แสดงการ์ดแบบปกติ' }));
+    expect(cart.getByText('ทดสอบ').className).toContain('text-base');
+    expect(cart.getAllByText('฿100')[0].className).toContain('text-base');
+    fireEvent.click(screen.getByRole('button', { name: 'กลับบ้าน' }));
+    fireEvent.click(screen.getByRole('button', { name: '2. ข้อมูล & ชำระเงิน' }));
+    const confirmButton = await screen.findByRole('button', { name: 'ยืนยันการชำระเงิน' }) as HTMLButtonElement;
+    await waitFor(() => expect(confirmButton.disabled).toBe(false));
+    fireEvent.click(confirmButton);
+    await screen.findByText('ยืนยันบิล POS-9 จำนวน ฿100');
+    expect(await screen.findByText('กำลังเลือกเมนู')).toBeTruthy();
+    expect(screen.queryByText('ชำระด้วยเงินสด')).toBeNull();
+    await waitFor(() => expect(JSON.parse(sessionStorage.getItem(POS_PREVIEW_STORAGE_KEY) ?? '{}')).toMatchObject({
+      cartLines: [],
+      netTotal: 0,
+      orderType: 'DINE_IN',
+      paymentMethod: 'CASH',
+      reviewConfirmed: false,
+    }));
+    expect(screen.getByRole('button', { name: 'ทานที่ร้าน' }).getAttribute('aria-pressed')).toBe('true');
+    expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path === '/order-reviews/9/confirm')).toBe(true);
+  });
+
+  it('accepts fixed-amount and percentage manual discounts instead of automatic discounts', async () => {
+    const original = vi.mocked(apiRequest).getMockImplementation()!;
+    vi.mocked(apiRequest).mockImplementation((path, options) => {
+      if (path === '/promo-packages/evaluate') return Promise.resolve({ discount: 25 }) as never;
+      if (path === '/order-reviews') return Promise.resolve({
+        review_id: 10, subtotal: 100, discount: 10, manual_discount_thb: 10, pkg_promo_thb: 0, net_total_thb: 90,
+      }) as never;
+      if (path === '/order-reviews/10/confirm') return Promise.resolve({
+        order_id: 10, order_code: 'POS-10', net_total_thb: 90,
+      }) as never;
+      return original(path, options);
+    });
+    render(<PosPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /ทดสอบ/ }));
+    fireEvent.click(screen.getByRole('button', { name: '2. ข้อมูล & ชำระเงิน' }));
+
+    const discountInput = screen.getByRole('spinbutton', { name: 'จำนวนส่วนลด' }) as HTMLInputElement;
+    fireEvent.change(discountInput, { target: { value: '15' } });
+    expect(screen.getByText('฿85')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '%' }));
+    fireEvent.change(discountInput, { target: { value: '10' } });
+    expect(screen.getByText('฿90')).toBeTruthy();
+    expect(screen.getByText('ใช้ส่วนลดนี้แทนโปรโมชันและส่วนลดสมาชิก')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'ยืนยันการชำระเงิน' }));
+    await screen.findByText('ยืนยันบิล POS-10 จำนวน ฿90');
+    const reviewCall = vi.mocked(apiRequest).mock.calls.find(([path]) => path === '/order-reviews')!;
+    expect(JSON.parse(String(reviewCall[1]?.body))).toMatchObject({
+      manual_discount_thb: 10,
+      redeem_points: false,
+    });
+  });
+
+  it('filters menu cards by search text and category', async () => {
+    const original = vi.mocked(apiRequest).getMockImplementation()!;
+    vi.mocked(apiRequest).mockImplementation((path, options) => path === '/menu-items' ? Promise.resolve([
+      { menu_id: 'M1', menu_name: 'ทดสอบ', pos_price_thb: 100, category: 'Food' },
+      { menu_id: 'M2', menu_name: 'ชาเย็น', pos_price_thb: 60, category: 'Drink' },
+    ]) as never : original(path, options));
+    render(<PosPage />);
+
+    expect(await screen.findByRole('button', { name: /ทดสอบ/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /ชาเย็น/ })).toBeTruthy();
+    fireEvent.change(screen.getByRole('textbox', { name: 'ค้นหาเมนู' }), { target: { value: 'M2' } });
+    expect(screen.getByRole('button', { name: /ชาเย็น/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /ทดสอบ/ })).toBeNull();
+    fireEvent.change(screen.getByRole('textbox', { name: 'ค้นหาเมนู' }), { target: { value: '' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'เลือกหมวดหมู่เมนู' }), { target: { value: 'Food' } });
+    expect(screen.getByRole('button', { name: /ทดสอบ/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /ชาเย็น/ })).toBeNull();
+  });
+
+  it('sends branch display settings to the preview and refreshes them on focus', async () => {
+    const original = vi.mocked(apiRequest).getMockImplementation()!;
+    let recommended = false;
+    vi.mocked(apiRequest).mockImplementation((path, options) => {
+      if (path === '/promo-packages') return Promise.resolve([
+        { promo_name: 'โปรโมชันที่เปิดแสดง', branch_scope: 'ALL', is_active: true, show_on_customer_display: true },
+        { promo_name: 'โปรโมชันสาขาอื่น', branch_scope: 'BR-03', is_active: true, show_on_customer_display: true },
+        { promo_name: 'โปรโมชันปิดแสดง', branch_scope: 'BR-02', is_active: true, show_on_customer_display: false },
+        { promo_name: 'โปรโมชันหมดอายุ', branch_scope: 'BR-02', is_active: true, show_on_customer_display: true, end_date: '2000-01-01' },
+      ]) as never;
+      if (path.startsWith('/promo-packages/customer-slides')) return Promise.resolve({
+        branch_scope: 'BR-02',
+        slide_duration_seconds: 4.5,
+        recommended_menu_ids: recommended ? ['M1'] : [],
+        slides: [{ slide_code: 'S1', slide_order: 0, badge: 'พิเศษ', price_tag: '฿100', title: 'โปรโมชันสาขา', subtitle: 'วันนี้', image_url: '', is_active: true }],
+      }) as never;
+      return original(path, options);
+    });
+    render(<><PosPage /><PosPreviewPage /></>);
+    expect(await screen.findByText('โปรโมชันสาขา')).toBeTruthy();
+    expect(screen.getByText('โปรโมชันที่เปิดแสดง')).toBeTruthy();
+    expect(screen.queryByText('โปรโมชันสาขาอื่น')).toBeNull();
+    expect(screen.queryByText('โปรโมชันปิดแสดง')).toBeNull();
+    expect(screen.queryByText('โปรโมชันหมดอายุ')).toBeNull();
+    expect(screen.getByText('ยังไม่มีเมนูแนะนำสำหรับสาขานี้')).toBeTruthy();
+    recommended = true;
+    fireEvent.focus(window);
+    await waitFor(() => expect(screen.queryByText('ยังไม่มีเมนูแนะนำสำหรับสาขานี้')).toBeNull());
+    expect(apiRequest).toHaveBeenCalledWith('/promo-packages/customer-slides?branch_scope=BR-02&effective=true');
+    expect(within(screen.getByLabelText('เมนูแนะนำ')).getAllByRole('article')[0].textContent).toContain('ทดสอบ');
+  });
+
+  it('reports a failure to load customer display settings in the preview', async () => {
+    const original = vi.mocked(apiRequest).getMockImplementation()!;
+    vi.mocked(apiRequest).mockImplementation((path, options) =>
+      path.startsWith('/promo-packages/customer-slides') ? Promise.reject(new Error('offline')) : original(path, options));
+    render(<><PosPage /><PosPreviewPage /></>);
+    expect((await screen.findByRole('alert')).textContent).toContain('โหลดข้อมูลหน้าจอลูกค้าไม่สำเร็จ: offline');
+  });
+
+  it('reloads display settings when that branch is updated in another window', async () => {
+    const channels: Array<{ name: string; onmessage: ((event: MessageEvent<string>) => void) | null }> = [];
+    class TestChannel {
+      onmessage: ((event: MessageEvent<string>) => void) | null = null;
+      constructor(public name: string) { channels.push(this); }
+      postMessage() {}
+      close() {}
+    }
+    vi.stubGlobal('BroadcastChannel', TestChannel);
+    render(<PosPage />);
+    await screen.findByText('สาขา BR-02');
+    await waitFor(() => expect(channels.some((channel) => channel.name === 'dailywell-customer-display-settings')).toBe(true));
+    const channel = channels.find((item) => item.name === 'dailywell-customer-display-settings')!;
+    const calls = () => vi.mocked(apiRequest).mock.calls.filter(([path]) => path.startsWith('/promo-packages/customer-slides')).length;
+    await waitFor(() => expect(calls()).toBe(1));
+    act(() => channel.onmessage?.(new MessageEvent('message', { data: 'BR-03' })));
+    expect(calls()).toBe(1);
+    act(() => channel.onmessage?.(new MessageEvent('message', { data: 'BR-02' })));
+    await waitFor(() => expect(calls()).toBe(2));
+  });
+
+  it('sends the latest snapshot when the preview finishes loading', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(window);
+    const send = vi.spyOn(window, 'postMessage').mockImplementation(() => {});
+    render(<PosPage />);
+    await screen.findByText('สาขา BR-02');
+    fireEvent.click(screen.getByRole('button', { name: /หน้าพรีวิวลูกค้า/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /ทดสอบ/ }));
+    send.mockClear();
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: POS_PREVIEW_READY, origin: 'https://other.example', source: window })));
+    expect(send).not.toHaveBeenCalled();
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: POS_PREVIEW_READY, origin: window.location.origin, source: window })));
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      type: POS_PREVIEW_SNAPSHOT,
+      state: expect.objectContaining({ branchCode: 'BR-02', cartLines: [expect.objectContaining({ menu_id: 'M1', qty: 1 })] }),
+    }), window.location.origin);
+    open.mockRestore();
+    send.mockRestore();
   });
 
   it('hydrates without a branch selector on POS', async () => {
@@ -88,6 +305,8 @@ describe('POS', () => {
     };
     vi.mocked(apiRequest).mockImplementation(async (path) => {
       if (path === '/menu-items') return [{ menu_id: 'M1', menu_name: 'ทดสอบ', pos_price_thb: 100, category: 'Food' }];
+      if (path.startsWith('/promo-packages/customer-slides')) return { branch_scope: 'BR-02', slide_duration_seconds: 4.5, recommended_menu_ids: [], slides: [] };
+      if (path === '/promo-packages') return [];
       if (path === '/branches') return [{ branch_code: 'BR-02', branch_name: 'A' }];
       if (path.includes('/payment-accounts')) return [];
       if (path === '/auth/pos-operators') return [
@@ -142,7 +361,9 @@ describe('POS', () => {
     render(<PosPage />);
     fireEvent.click(await screen.findByRole('button', { name: /ทดสอบ/ }));
     await waitFor(() => expect(evaluations).toBe(1));
-    expect((screen.getByRole('button', { name: 'ตรวจสอบรายการ' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '2. ข้อมูล & ชำระเงิน' }));
+    expect((screen.getByRole('button', { name: 'ยืนยันการชำระเงิน' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '← แก้ไขออเดอร์' }));
     fireEvent.click(screen.getByRole('button', { name: 'เพิ่มจำนวน' }));
     await waitFor(() => expect(evaluations).toBe(2));
     await act(async () => second.resolve({ discount: 15 }));
@@ -165,30 +386,79 @@ describe('POS', () => {
     fireEvent.click(await screen.findByRole('button', { name: /ทดสอบ/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'ลองอีกครั้ง' }));
     await screen.findByText('฿90');
-    expect((screen.getByRole('button', { name: 'ตรวจสอบรายการ' }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: '2. ข้อมูล & ชำระเงิน' }));
+    expect((screen.getByRole('button', { name: 'ยืนยันการชำระเงิน' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('creates a review before confirming the same review', async () => {
     const original = vi.mocked(apiRequest).getMockImplementation()!;
     vi.mocked(apiRequest).mockImplementation((path, options) => {
       if (path === '/order-reviews') return Promise.resolve({ review_id: 7, subtotal: 100, pkg_promo_thb: 10, net_total_thb: 90 }) as never;
-      if (path === '/order-reviews/7/confirm') return Promise.resolve({ order_code: 'POS-7', net_total_thb: 90 }) as never;
+      if (path === '/order-reviews/7/confirm') return Promise.resolve({ order_id: 7, order_code: 'POS-7', net_total_thb: 90 }) as never;
       if (path === '/promo-packages/evaluate') return Promise.resolve({ discount: 10 }) as never;
+      if (path.includes('/payment-accounts')) return Promise.resolve([
+        { account_id: 11, bank_name: 'ธนาคาร A', bank_account_no: '1111111111', bank_account_name: 'บัญชี A', promptpay_id: '0812345678', is_primary_account: true, status: 'ACTIVE' },
+        { account_id: 12, bank_name: 'ธนาคาร B', bank_account_no: '2222222222', bank_account_name: 'บัญชี B', promptpay_id: '0898765432', is_primary_account: false, status: 'ACTIVE' },
+      ]) as never;
+      if (path === '/system/slip-verification/status') return Promise.resolve({ enabled: true }) as never;
       return original(path, options);
     });
-    render(<PosPage />);
+    render(<><PosPage /><PosPreviewPage /></>);
     fireEvent.click(await screen.findByRole('button', { name: /ทดสอบ/ }));
     await screen.findByText('฿90');
-    fireEvent.change(screen.getByLabelText('ชื่อลูกค้า'), { target: { value: 'Customer' } });
+    const increaseQuantityButton = screen.getByRole('button', { name: 'เพิ่มจำนวน' });
+    const noteButton = screen.getByRole('button', { name: 'เพิ่มหมายเหตุ ทดสอบ' });
+    const cartPrice = within(screen.getByRole('complementary')).getAllByText('฿100')[0];
+    expect(increaseQuantityButton.parentElement?.parentElement).toBe(cartPrice.parentElement?.parentElement);
+    expect(Boolean(increaseQuantityButton.compareDocumentPosition(noteButton) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'กลับบ้าน' }));
+    expect(screen.queryByLabelText('หมายเหตุ ทดสอบ')).toBeNull();
+    const addNoteButton = screen.getByRole('button', { name: 'เพิ่มหมายเหตุ ทดสอบ' });
+    expect(addNoteButton.style.fontSize).toBe('var(--text-xs)');
+    fireEvent.click(addNoteButton);
+    expect(screen.getByLabelText('หมายเหตุ ทดสอบ').parentElement?.className).toContain('text-xs');
     fireEvent.change(screen.getByLabelText('หมายเหตุ ทดสอบ'), { target: { value: 'No onion' } });
-    fireEvent.change(screen.getByLabelText('วิธีชำระเงิน'), { target: { value: 'PROMPTPAY_TRANSFER' } });
-    fireEvent.click(screen.getByRole('button', { name: 'ตรวจสอบรายการ' }));
-    await screen.findByRole('button', { name: 'ยืนยันบิล' });
+    fireEvent.click(screen.getByRole('button', { name: '2. ข้อมูล & ชำระเงิน' }));
+    fireEvent.change(screen.getByLabelText('ชื่อลูกค้า'), { target: { value: 'Customer' } });
+    fireEvent.click(screen.getByRole('button', { name: /โอน \/ QR/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /ธนาคาร B/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'แสดง QR code' }));
+    expect((await screen.findByAltText('QR ชำระเงิน')).getAttribute('src')).toMatch(/^data:image\/png;base64,/);
+    await screen.findByRole('button', { name: 'ยืนยันการชำระเงิน' });
     const reviewCall = vi.mocked(apiRequest).mock.calls.find(([path]) => path === '/order-reviews')!;
     expect(JSON.parse(String(reviewCall[1]?.body))).toMatchObject({ customer_name: 'Customer', payment_method: 'PROMPTPAY_TRANSFER', items: [{ menu_id: 'M1', qty: 1, customer_note: 'No onion' }] });
-    fireEvent.click(screen.getByRole('button', { name: 'ยืนยันบิล' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ยืนยันการชำระเงิน' }));
     await screen.findByText('ยืนยันบิล POS-7 จำนวน ฿90');
     expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path === '/order-reviews/7/confirm')).toBe(true);
     expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path === '/pos/orders')).toBe(false);
+    expect(await screen.findByText('กำลังเลือกเมนู')).toBeTruthy();
+    expect(screen.queryByAltText('QR ชำระเงิน')).toBeNull();
+    expect(screen.queryByText('ช่องทางชำระเงิน')).toBeNull();
+    expect(JSON.parse(sessionStorage.getItem(POS_PREVIEW_STORAGE_KEY) ?? '{}')).toMatchObject({
+      cartLines: [],
+      reviewConfirmed: false,
+      netTotal: 0,
+      orderType: 'DINE_IN',
+      paymentMethod: 'CASH',
+    });
+    expect(within(screen.getByRole('complementary')).getByText('ยังไม่มีรายการในตะกร้า')).toBeTruthy();
+    expect(within(screen.getByRole('complementary')).queryByText('No onion')).toBeNull();
+    expect(screen.queryByLabelText('ชื่อลูกค้า')).toBeNull();
+    expect((screen.getByLabelText('สแกนสลิป') as HTMLInputElement).disabled).toBe(false);
+
+    const slipInput = screen.getByLabelText('สแกนสลิป');
+    fireEvent.change(slipInput, { target: { value: 'valid-slip-qr' } });
+    fireEvent.keyDown(slipInput, { key: 'Enter' });
+    expect(await screen.findByText('ชำระเงินสำเร็จ · ตรวจสอบสลิปครบถ้วน')).toBeTruthy();
+    expect(await screen.findByText('กำลังเลือกเมนู')).toBeTruthy();
+    expect(screen.queryByAltText('QR ชำระเงิน')).toBeNull();
+    await waitFor(() => expect(JSON.parse(sessionStorage.getItem(POS_PREVIEW_STORAGE_KEY) ?? '{}')).toMatchObject({
+      cartLines: [],
+      netTotal: 0,
+      orderType: 'DINE_IN',
+      paymentMethod: 'CASH',
+      reviewConfirmed: false,
+    }));
+    expect(screen.getByRole('button', { name: 'ทานที่ร้าน' }).getAttribute('aria-pressed')).toBe('true');
   });
 });

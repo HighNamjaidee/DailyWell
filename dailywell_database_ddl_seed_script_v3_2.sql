@@ -322,6 +322,7 @@ CREATE TABLE IF NOT EXISTS menu_items (
     description        TEXT NOT NULL DEFAULT '',
     seasons            JSONB NOT NULL DEFAULT '["YEAR_ROUND"]'::jsonb,
     prep_steps         JSONB NOT NULL DEFAULT '[]'::jsonb,
+    stock_deduction_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     is_active          BOOLEAN NOT NULL DEFAULT TRUE,
     is_deleted         BOOLEAN NOT NULL DEFAULT FALSE,
     deleted_at         TIMESTAMPTZ,
@@ -334,6 +335,7 @@ ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS category_id BIGINT;
 ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '';
 ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS seasons JSONB NOT NULL DEFAULT '["YEAR_ROUND"]'::jsonb;
 ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS prep_steps JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS stock_deduction_enabled BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE TABLE IF NOT EXISTS menu_categories (
     category_id    BIGSERIAL PRIMARY KEY,
@@ -549,6 +551,7 @@ CREATE TABLE IF NOT EXISTS customer_order_reviews (
     pkg_promo_code VARCHAR(40),
     subtotal_thb   NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (subtotal_thb >= 0),
     discount_thb   NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (discount_thb >= 0),
+    manual_discount_thb NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (manual_discount_thb >= 0),
     pkg_promo_thb  NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (pkg_promo_thb >= 0),
     net_total_thb  NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (net_total_thb >= 0),
     status         VARCHAR(24) NOT NULL DEFAULT 'DRAFT'
@@ -560,6 +563,9 @@ CREATE TABLE IF NOT EXISTS customer_order_reviews (
     created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE customer_order_reviews
+    ADD COLUMN IF NOT EXISTS manual_discount_thb NUMERIC(12, 2) NOT NULL DEFAULT 0.00
+    CHECK (manual_discount_thb >= 0);
 
 CREATE TABLE IF NOT EXISTS customer_order_review_items (
     review_item_id BIGSERIAL PRIMARY KEY,

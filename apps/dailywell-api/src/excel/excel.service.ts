@@ -115,12 +115,18 @@ export class ExcelService {
           if (!values[0]) throw new BadRequestException('Menu name is required');
           const result = menuId
             ? await client.query(
-                `UPDATE dailywell.menu_items
-                 SET menu_name=$3, category=$4, container_type=$5, serving_unit=$6,
+                `UPDATE dailywell.menu_items AS menu
+                 SET menu_name=$3, category=$4::varchar,
+                     category_id=CASE WHEN menu.category=$4::varchar OR EXISTS (
+                       SELECT 1 FROM dailywell.menu_categories c
+                       WHERE c.shop_code=menu.shop_code AND c.category_id=menu.category_id
+                         AND c.category_name=$4::varchar AND NOT c.is_deleted
+                     ) THEN menu.category_id ELSE NULL END,
+                     container_type=$5, serving_unit=$6,
                      pos_price_thb=$7, delivery_price_thb=$8, target_gp_percent=$9,
                      image_url=$10, is_active=$11, is_deleted=FALSE, updated_at=NOW()
-                 WHERE menu_id=$1 AND shop_code=$2
-                 RETURNING menu_id`,
+                 WHERE menu.menu_id=$1 AND menu.shop_code=$2
+                 RETURNING menu.menu_id`,
                 [menuId, context.shopCode, ...values],
               )
             : await client.query(

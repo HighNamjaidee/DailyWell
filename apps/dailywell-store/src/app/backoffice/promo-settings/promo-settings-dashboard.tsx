@@ -7,6 +7,8 @@ import {
   ArrowDown, ArrowUp, Check, Eye, Gift, ImagePlus, Plus, Save, ShieldCheck, Trash2,
 } from 'lucide-react';
 import { apiRequest, getSession } from '@/lib/api';
+import { CUSTOMER_DISPLAY_SETTINGS_CHANNEL } from '@/lib/pos-preview';
+import { CustomerDisplaySlide, CUSTOMER_SLIDE_FALLBACK_IMAGE } from '@/components/customer-display-slide';
 
 type Role = 'OWNER' | 'MANAGER' | 'CASHIER' | 'SUPER_ADMIN';
 type PricingMode = 'FIXED_BUNDLE' | 'SELECTIVE_SLOTS';
@@ -79,7 +81,15 @@ type DisplaySettings = {
 };
 
 const GP_THRESHOLD = 49.47;
-const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?auto=format&fit=crop&w=1200&q=80';
+function notifyCustomerDisplays(branchScope: string) {
+  if ('BroadcastChannel' in window) {
+    const channel = new BroadcastChannel(CUSTOMER_DISPLAY_SETTINGS_CHANNEL);
+    channel.postMessage(branchScope);
+    channel.close();
+  }
+}
+
+const FALLBACK_IMAGE = CUSTOMER_SLIDE_FALLBACK_IMAGE;
 const SAMPLE_IMAGES = [
   { label: 'ไอติมโฮมเมด', url: FALLBACK_IMAGE },
   { label: 'สลัดและน้ำสลัด', url: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=1200&q=80' },
@@ -414,6 +424,7 @@ export default function PromoSettingsDashboard() {
       } else {
         await apiRequest(`/promo-packages/${encodeURIComponent(selectedPromoCode)}`, { method: 'PATCH', body: JSON.stringify(payload) });
       }
+      notifyCustomerDisplays('ALL');
       const refreshed = await loadPromos();
       const savedPromo = isCreating
         ? refreshed.find((promo) => promo.promo_code === createdPromoCode)
@@ -441,6 +452,7 @@ export default function PromoSettingsDashboard() {
         method: 'PATCH',
         body: JSON.stringify({ is_active: !promo.is_active }),
       });
+      notifyCustomerDisplays('ALL');
       setPromos((current) => current.map((item) => item.promo_code === promo.promo_code
         ? { ...item, is_active: !item.is_active }
         : item));
@@ -497,6 +509,7 @@ export default function PromoSettingsDashboard() {
           slides: slides.map((slide, index) => ({ ...slide, slide_order: index })),
         }),
       });
+      notifyCustomerDisplays(branchScope);
       setStatus('บันทึกสไลด์และเมนูแนะนำแล้ว');
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'บันทึกสไลด์ไม่สำเร็จ', true);
@@ -721,12 +734,7 @@ export default function PromoSettingsDashboard() {
               <section className="dw-card dw-stacked space-y-4 p-5 sm:p-6 lg:col-span-7">
                 <div className="flex items-center justify-between gap-2"><div><span className="rounded-full border border-[var(--cut-border)] bg-[var(--cut-soft)] px-2.5 py-1 text-xs font-bold">Live Preview</span><h2 className="mt-2 text-lg font-bold">ตัวอย่างหน้าจอฝั่งลูกค้า</h2></div><span className="text-xs text-[var(--text-secondary)]">ภาพเต็มพื้นที่</span></div>
                 {currentSlide ? <>
-                  <div className="relative flex h-64 flex-col justify-between overflow-hidden rounded-2xl bg-neutral-900 text-white sm:h-72">
-                    <Image key={currentSlide.image_url} src={currentSlide.image_url || FALLBACK_IMAGE} alt="" fill sizes="(max-width: 640px) 100vw, 66vw" unoptimized onError={(event) => { if (!event.currentTarget.dataset.fallback) { event.currentTarget.dataset.fallback = 'true'; event.currentTarget.src = FALLBACK_IMAGE; } else event.currentTarget.style.visibility = 'hidden'; }} className="absolute inset-0 h-full w-full object-cover" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/45" />
-                    <div className="relative z-10 flex justify-between gap-2 p-4"><span className="rounded-full border border-white/25 bg-black/45 px-3 py-1 text-xs font-bold">{currentSlide.badge}</span><span className="rounded-full bg-black/55 px-3 py-1 text-xs font-bold">{currentSlide.price_tag}</span></div>
-                    <div className="relative z-10 space-y-1 p-4"><h3 className="text-lg font-bold">{currentSlide.title}</h3><p className="text-xs text-white/90">{currentSlide.subtitle}</p></div>
-                  </div>
+                  <CustomerDisplaySlide slide={currentSlide} className="h-64 sm:h-72" sizes="(max-width: 640px) 100vw, 66vw" />
                   <div className={!canEdit ? 'pointer-events-none opacity-60' : ''}>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <label className="text-xs font-bold">Badge<input className={inputClass} value={currentSlide.badge} onChange={(event) => updateSlide(currentSlide.slide_code, { badge: event.target.value })} /></label>

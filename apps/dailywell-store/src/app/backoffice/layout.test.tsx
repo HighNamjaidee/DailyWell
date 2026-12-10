@@ -24,9 +24,8 @@ describe('shared backoffice layout', () => {
     render(<BackofficeLayout><main>Catalog content</main></BackofficeLayout>);
     const nav = screen.getByRole('navigation', { name: 'เมนูหลัก' });
     expect(within(nav).getByRole('link', { name: 'รายการอาหาร' }).getAttribute('aria-current')).toBe('page');
-    for (const name of ['POS ขายหน้าร้าน', 'Kitchen']) {
-      expect(within(nav).getByRole('link', { name }).getAttribute('target')).toBe('_blank');
-    }
+    expect(within(nav).getByRole('link', { name: 'POS ขายหน้าร้าน' }).getAttribute('target')).toBeNull();
+    expect(within(nav).getByRole('link', { name: 'Kitchen' }).getAttribute('target')).toBe('_blank');
     expect(within(nav).getByRole('link', { name: 'Orders' }).getAttribute('target')).toBeNull();
     expect(within(nav).getByRole('link', { name: 'Members' }).getAttribute('target')).toBeNull();
     expect(within(nav).getByRole('link', { name: 'วัตถุดิบ' }).getAttribute('href')).toBe('/backoffice/ingredients');

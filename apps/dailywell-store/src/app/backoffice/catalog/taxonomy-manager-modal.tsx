@@ -18,10 +18,12 @@ type Tab = 'categories' | 'tags';
 export function TaxonomyManagerModal({ categories, tags, menus, onClose, onChanged }: Props) {
   const [activeTab, setActiveTab] = useState<Tab>('categories');
   const [categoryName, setCategoryName] = useState('');
+  const [categoryPrefix, setCategoryPrefix] = useState('');
   const [tagName, setTagName] = useState('');
   const [editingCategory, setEditingCategory] = useState<CatalogCategory | null>(null);
   const [editingTag, setEditingTag] = useState<CatalogTag | null>(null);
   const [editName, setEditName] = useState('');
+  const [editPrefix, setEditPrefix] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -34,7 +36,10 @@ export function TaxonomyManagerModal({ categories, tags, menus, onClose, onChang
   async function createCategory(event: React.FormEvent) {
     event.preventDefault();
     const name = categoryName.trim();
-    if (!name) return;
+    if (!name || !/^[A-Z][A-Z0-9]{0,19}$/.test(categoryPrefix.trim().toUpperCase())) {
+      setError('กรุณาระบุตัวย่อภาษาอังกฤษหรือตัวเลข โดยขึ้นต้นด้วยตัวอักษร');
+      return;
+    }
     if (categories.some((category) => category.category_name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
       setError('มีหมวดหมู่นี้อยู่แล้ว');
       setMessage('');
@@ -45,8 +50,9 @@ export function TaxonomyManagerModal({ categories, tags, menus, onClose, onChang
     setError('');
     setMessage('');
     try {
-      await apiRequest('/catalog/categories', { method: 'POST', body: JSON.stringify({ category_name: name, sort_order: categories.length }) });
+      await apiRequest('/catalog/categories', { method: 'POST', body: JSON.stringify({ category_name: name, product_prefix: categoryPrefix.trim().toUpperCase(), sort_order: categories.length }) });
       setCategoryName('');
+      setCategoryPrefix('');
       await onChanged();
       setMessage(`เพิ่มหมวดหมู่ "${name}" แล้ว`);
     } catch (reason) {
@@ -88,6 +94,10 @@ export function TaxonomyManagerModal({ categories, tags, menus, onClose, onChang
       setError('กรุณาระบุชื่อหมวดหมู่');
       return;
     }
+    if (!/^[A-Z][A-Z0-9]{0,19}$/.test(editPrefix.trim().toUpperCase())) {
+      setError('กรุณาระบุตัวย่อภาษาอังกฤษหรือตัวเลข โดยขึ้นต้นด้วยตัวอักษร');
+      return;
+    }
     if (categories.some((item) => item.category_id !== category.category_id && item.category_name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
       setError('มีหมวดหมู่นี้อยู่แล้ว');
       return;
@@ -97,7 +107,7 @@ export function TaxonomyManagerModal({ categories, tags, menus, onClose, onChang
     setError('');
     setMessage('');
     try {
-      await apiRequest(`/catalog/categories/${category.category_id}`, { method: 'PATCH', body: JSON.stringify({ category_name: name }) });
+      await apiRequest(`/catalog/categories/${category.category_id}`, { method: 'PATCH', body: JSON.stringify({ category_name: name, product_prefix: editPrefix.trim().toUpperCase() }) });
       setEditingCategory(null);
       await onChanged();
       setMessage('แก้ไขชื่อหมวดหมู่แล้ว');
@@ -203,7 +213,8 @@ export function TaxonomyManagerModal({ categories, tags, menus, onClose, onChang
                 <label htmlFor="new-category-input" className="block text-xs font-bold text-[var(--text-primary)]">สร้างหมวดหมู่สินค้าใหม่</label>
                 <div className="flex gap-2">
                   <input id="new-category-input" maxLength={120} value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder="เช่น เครื่องดื่มสมุนไพร, ขนมคลีนโฮมเมด..." className={inputClass} />
-                  <button type="submit" aria-label="เพิ่มหมวดหมู่" disabled={busy || !categoryName.trim()} className="dw-primary flex h-10 shrink-0 items-center gap-1.5 px-3 text-xs font-bold disabled:opacity-50 sm:px-4"><Plus className="h-4 w-4" /><span className="hidden sm:inline">เพิ่มหมวดหมู่</span><span className="sm:hidden">เพิ่ม</span></button>
+                  <input aria-label="ตัวย่อหมวดหมู่ใหม่" maxLength={20} value={categoryPrefix} onChange={(event) => setCategoryPrefix(event.target.value.toUpperCase())} placeholder="เช่น ICE" className={inputClass} />
+                  <button type="submit" aria-label="เพิ่มหมวดหมู่" disabled={busy || !categoryName.trim() || !categoryPrefix.trim()} className="dw-primary flex h-10 shrink-0 items-center gap-1.5 px-3 text-xs font-bold disabled:opacity-50 sm:px-4"><Plus className="h-4 w-4" /><span className="hidden sm:inline">เพิ่มหมวดหมู่</span><span className="sm:hidden">เพิ่ม</span></button>
                 </div>
               </form>
 
@@ -219,15 +230,16 @@ export function TaxonomyManagerModal({ categories, tags, menus, onClose, onChang
                           {isEditing ? (
                             <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); void saveCategory(category); }}>
                               <input aria-label={`แก้ไขชื่อหมวดหมู่ ${category.category_name}`} maxLength={120} value={editName} onChange={(event) => setEditName(event.target.value)} className={inputClass} />
+                              <input aria-label={`แก้ไขตัวย่อหมวดหมู่ ${category.category_name}`} maxLength={20} value={editPrefix} onChange={(event) => setEditPrefix(event.target.value.toUpperCase())} className={inputClass} />
                               <button type="submit" aria-label="บันทึกชื่อหมวดหมู่" disabled={busy} className="rounded-lg p-2 text-[var(--accent)] hover:bg-[var(--accent-soft)] disabled:opacity-50"><Check className="h-4 w-4" /></button>
                               <button type="button" aria-label="ยกเลิกแก้ไขหมวดหมู่" onClick={() => setEditingCategory(null)} className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--accent-soft)]"><X className="h-4 w-4" /></button>
                             </form>
                           ) : (
-                            <><div className={`truncate text-sm font-bold ${category.is_active ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>{category.category_name}</div><div className="mt-1 text-[11px] text-[var(--text-secondary)]">ใช้งานใน {usageCount} เมนู{category.is_active ? '' : ' · ปิดใช้งาน'}</div></>
+                            <><div className={`truncate text-sm font-bold ${category.is_active ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>{category.category_name}</div><div className="mt-1 text-[11px] text-[var(--text-secondary)]">ตัวย่อ {category.product_prefix} · ใช้งานใน {usageCount} เมนู{category.is_active ? '' : ' · ปิดใช้งาน'}</div></>
                           )}
                         </div>
                         {!isEditing && <div className="flex shrink-0 items-center gap-1">
-                          <button type="button" aria-label={`แก้ไขหมวดหมู่ ${category.category_name}`} disabled={busy} onClick={() => { setEditingCategory(category); setEditName(category.category_name); setError(''); setMessage(''); }} className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)] disabled:opacity-50"><Pencil className="h-4 w-4" /></button>
+                          <button type="button" aria-label={`แก้ไขหมวดหมู่ ${category.category_name}`} disabled={busy} onClick={() => { setEditingCategory(category); setEditName(category.category_name); setEditPrefix(category.product_prefix); setError(''); setMessage(''); }} className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)] disabled:opacity-50"><Pencil className="h-4 w-4" /></button>
                           <button type="button" disabled={busy || (category.is_active && (usageCount > 0 || categories.filter((item) => item.is_active).length <= 1))} title={category.is_active && usageCount > 0 ? 'ยังมีเมนูใช้งานหมวดหมู่นี้' : undefined} onClick={() => void setCategoryActive(category, !category.is_active)} className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${category.is_active ? 'text-red-600 hover:bg-red-50' : 'text-[var(--accent)] hover:bg-[var(--accent-soft)]'}`}>{category.is_active ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}</button>
                         </div>}
                       </div>

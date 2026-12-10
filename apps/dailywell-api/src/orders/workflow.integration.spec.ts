@@ -52,7 +52,7 @@ describe('isolated store workflow', () => {
     database = new PGlite();
     const initial = await readFile(new URL('../../prisma/migrations/202612040001_initial_dailywell_schema/migration.sql', import.meta.url), 'utf8');
     await database.exec(initial.replace('CREATE EXTENSION IF NOT EXISTS pgcrypto;', ''));
-    for (const migration of ['202612050001_theme_button_text_color', '202612050002_system_default_theme', '202612060001_kitchen_queue', '202612060002_shop_profile', '202612070001_default_pos_pin', '202612070002_default_pos_pin_six_digits', '202612092120_add_menu_categories_tags', '202612092220_remove_catalog_classification_codes', '202612092230_catalog_numeric_ids', '202612092240_running_numbers', '202612092250_loyalty_numeric_ids', '202612092260_theme_preset_numeric_ids', '202612092270_payment_account_numeric_ids', '202612100001_promo_slots_and_customer_slides']) {
+    for (const migration of ['202612050001_theme_button_text_color', '202612050002_system_default_theme', '202612060001_kitchen_queue', '202612060002_shop_profile', '202612070001_default_pos_pin', '202612070002_default_pos_pin_six_digits', '202612092120_add_menu_categories_tags', '202612092220_remove_catalog_classification_codes', '202612092230_catalog_numeric_ids', '202612092240_running_numbers', '202612092250_loyalty_numeric_ids', '202612092260_theme_preset_numeric_ids', '202612092270_payment_account_numeric_ids', '202612100001_promo_slots_and_customer_slides', '202612100005_catalog_display_codes', '202612100006_pos_checkout_details', '202612100007_menu_stock_deduction', '202612100008_manual_order_discount']) {
       await database.exec(await readFile(new URL(`../../prisma/migrations/${migration}/migration.sql`, import.meta.url), 'utf8'));
     }
     const menus = await database.query<{ menu_id: string; menu_name: string }>(
@@ -234,11 +234,12 @@ describe('isolated store workflow', () => {
   }, 15000);
 
   it('confirms a review once and atomically deducts BOM stock with the correct promotion', async () => {
+    await database.query('UPDATE dailywell.menu_items SET stock_deduction_enabled=TRUE WHERE menu_id=$1', [menuIds.salad]);
     const member = await database.query<{ member_id: string }>(
       "INSERT INTO dailywell.members (shop_code, full_name, phone) VALUES ('SHP-DAILYWELL', 'Order Member', '0800000001') RETURNING member_id",
     );
     const review = await request(app.getHttpServer()).post('/order-reviews').auth(owner.accessToken, { type: 'bearer' })
-      .send({ branch_code: 'BR-02', member_id: member.rows[0].member_id, items: [{ menu_id: menuIds.salad, qty: 1 }, { menu_id: menuIds.dressing, qty: 1 }] }).expect(201);
+      .send({ branch_code: 'BR-02', member_id: member.rows[0].member_id, order_type: 'TAKEAWAY', payment_method: 'CASH', cash_received_thb: 150, items: [{ menu_id: menuIds.salad, qty: 1 }, { menu_id: menuIds.dressing, qty: 1 }] }).expect(201);
     expect(review.body.net_total_thb).toBe(109);
     const confirmations = await Promise.all([
       request(app.getHttpServer()).post(`/order-reviews/${review.body.review_id}/confirm`).auth(owner.accessToken, { type: 'bearer' }),
@@ -246,11 +247,16 @@ describe('isolated store workflow', () => {
     ]);
     expect(confirmations.map((response) => response.status).sort()).toEqual([201, 400]);
     expect(confirmations.find((response) => response.status === 201)?.body.net_total_thb).toBe(109);
-    const persistedOrder = await database.query<{ member_id: string }>(
-      "SELECT member_id FROM dailywell.pos_orders WHERE order_code=$1",
+    const persistedOrder = await database.query<{ member_id: number | string; order_type: string; cash_received_thb: string; cash_change_thb: string }>(
+      "SELECT member_id, order_type, cash_received_thb, cash_change_thb FROM dailywell.pos_orders WHERE order_code=$1",
       [confirmations.find((response) => response.status === 201)?.body.order_code],
     );
-    expect(String(persistedOrder.rows[0].member_id)).toBe(String(member.rows[0].member_id));
+    expect(Number(persistedOrder.rows[0].member_id)).toBe(Number(member.rows[0].member_id));
+    expect(persistedOrder.rows[0]).toMatchObject({
+      order_type: 'TAKEAWAY',
+      cash_received_thb: '150.00',
+      cash_change_thb: '41.00',
+    });
     const stock = await database.query<{ on_hand_recipe_qty: string }>("SELECT on_hand_recipe_qty FROM dailywell.branch_inventory WHERE branch_code='BR-02' AND ingredient_id=$1", [ingredientId]);
     expect(Number(stock.rows[0].on_hand_recipe_qty)).toBe(90);
     expect((await database.query('SELECT * FROM dailywell.pos_orders')).rows).toHaveLength(1);
@@ -311,6 +317,31 @@ describe('isolated store workflow', () => {
       .send({ branch_scope: 'BR-01' })
       .expect(403);
 
+    const globalSettings = {
+      branch_scope: 'ALL',
+      slide_duration_seconds: 6,
+      recommended_menu_ids: [menuIds.salad],
+      slides: [{
+        slide_code: 'GLOBAL-01', slide_order: 0, badge: 'แนะนำ', price_tag: '',
+        title: 'เมนูทุกสาขา', subtitle: '', image_url: '', is_active: true,
+      }],
+    };
+    await request(app.getHttpServer())
+      .put('/promo-packages/customer-slides')
+      .auth(owner.accessToken, { type: 'bearer' })
+      .send(globalSettings)
+      .expect(200);
+    const inherited = await request(app.getHttpServer())
+      .get('/promo-packages/customer-slides?branch_scope=BR-02&effective=true')
+      .auth(manager.accessToken, { type: 'bearer' })
+      .expect(200);
+    expect(inherited.body).toMatchObject(globalSettings);
+    const unconfigured = await request(app.getHttpServer())
+      .get('/promo-packages/customer-slides?branch_scope=BR-02')
+      .auth(manager.accessToken, { type: 'bearer' })
+      .expect(200);
+    expect(unconfigured.body.slides).toEqual([]);
+
     const displaySettings = {
       branch_scope: 'BR-02',
       slide_duration_seconds: 4.5,
@@ -336,6 +367,21 @@ describe('isolated store workflow', () => {
       .auth(manager.accessToken, { type: 'bearer' })
       .expect(200);
     expect(loadedSettings.body).toMatchObject(displaySettings);
+    const overridden = await request(app.getHttpServer())
+      .get('/promo-packages/customer-slides?branch_scope=BR-02&effective=true')
+      .auth(manager.accessToken, { type: 'bearer' })
+      .expect(200);
+    expect(overridden.body).toMatchObject(displaySettings);
+    await request(app.getHttpServer())
+      .put('/promo-packages/customer-slides')
+      .auth(manager.accessToken, { type: 'bearer' })
+      .send({ ...displaySettings, slides: [], recommended_menu_ids: [] })
+      .expect(200);
+    const emptyOverride = await request(app.getHttpServer())
+      .get('/promo-packages/customer-slides?branch_scope=BR-02&effective=true')
+      .auth(manager.accessToken, { type: 'bearer' })
+      .expect(200);
+    expect(emptyOverride.body).toMatchObject({ branch_scope: 'BR-02', slides: [], recommended_menu_ids: [] });
     await request(app.getHttpServer())
       .get('/promo-packages/customer-slides?branch_scope=BR-01')
       .auth(manager.accessToken, { type: 'bearer' })
@@ -440,6 +486,7 @@ describe('isolated store workflow', () => {
   });
 
   it('rolls back the order and stock movement when stock is insufficient', async () => {
+    await database.query('UPDATE dailywell.menu_items SET stock_deduction_enabled=TRUE WHERE menu_id=$1', [menuIds.salad]);
     await database.query("UPDATE dailywell.branch_inventory SET on_hand_recipe_qty=5 WHERE branch_code='BR-02' AND ingredient_id=$1", [ingredientId]);
     const stockMovementsBefore = (await database.query('SELECT * FROM dailywell.stock_movements')).rows.length;
     await request(app.getHttpServer()).post('/pos/orders').auth(owner.accessToken, { type: 'bearer' })
@@ -491,6 +538,8 @@ describe('isolated store workflow', () => {
     expect(ingredients.body[0]).not.toHaveProperty('purchase_cost_thb');
     const menus = await request(app.getHttpServer()).get('/menu-items').auth(cashier.accessToken, { type: 'bearer' }).expect(200);
     expect(menus.body.every((menu: { shop_code: string }) => menu.shop_code === 'SHP-DAILYWELL')).toBe(true);
+    expect(menus.body.every((menu: { menu_id: number; product_code: string }) =>
+      Number(menu.menu_id) > 0 && /^[A-Z][A-Z0-9]*-[0-9]{2,}$/.test(menu.product_code))).toBe(true);
     expect(menus.body[0]).not.toHaveProperty('target_gp_percent');
     await request(app.getHttpServer()).get(`/menu-items/${menuIds.salad}/cost`).auth(cashier.accessToken, { type: 'bearer' }).expect(403);
     await request(app.getHttpServer()).get('/payments/transfer-alerts?branch_code=BR-03').auth(cashier.accessToken, { type: 'bearer' }).expect(403);
@@ -578,6 +627,7 @@ describe('isolated store workflow', () => {
       'INSERT INTO dailywell.branch_inventory (shop_code, branch_code, ingredient_id, on_hand_recipe_qty) VALUES ($1,$2,$3,100)',
       ['SHP-BHOUSE', 'BR-01', otherIngredient.rows[0].ingredient_id],
     );
+    await database.query('UPDATE dailywell.menu_items SET stock_deduction_enabled=TRUE WHERE menu_id=$1', [menuIds.iceCream]);
     const token = jwt.sign({ sub: 'BH-OWNER', shopCode: 'SHP-BHOUSE', branchCode: 'BR-01', role: 'OWNER' });
     const order = await request(app.getHttpServer()).post('/pos/orders').auth(token, { type: 'bearer' })
       .send({ branch_code: 'BR-01', items: [{ menu_id: menuIds.iceCream, qty: 2 }] }).expect(201);
@@ -660,4 +710,121 @@ describe('isolated store workflow', () => {
     await request(app.getHttpServer()).patch(`/delivery/orders/${other.rows[0].delivery_order_id}/settlement`)
       .auth(manager, { type: 'bearer' }).send({ settlement_status: 'SETTLED' }).expect(400);
   });
+
+  it('uses manual discounts instead of promotion, member, or points discounts', async () => {
+    const member = await database.query<{ member_id: string }>(
+      "INSERT INTO dailywell.members (shop_code, full_name, phone, tier_code, points_balance) VALUES ('SHP-DAILYWELL', 'Manual Discount Member', '0800000020', 'GOLD', 100) RETURNING member_id",
+    );
+    const review = await request(app.getHttpServer()).post('/order-reviews').auth(owner.accessToken, { type: 'bearer' })
+      .send({
+        branch_code: 'BR-02',
+        member_id: member.rows[0].member_id,
+        payment_method: 'CASH',
+        cash_received_thb: 1000,
+        manual_discount_thb: 10,
+        items: [{ menu_id: menuIds.dressing, qty: 1 }],
+      }).expect(201);
+    expect(review.body).toMatchObject({
+      manual_discount_thb: 10,
+      member_discount_thb: 0,
+      points_discount_thb: 0,
+      pkg_promo_thb: 0,
+      promotions: [],
+    });
+    expect(review.body.net_total_thb).toBe(review.body.subtotal - 10);
+    const order = await request(app.getHttpServer()).post(`/order-reviews/${review.body.review_id}/confirm`)
+      .auth(owner.accessToken, { type: 'bearer' }).expect(201);
+    const savedOrder = await database.query<{ discount_thb: string; pkg_promo_thb: string; net_total_thb: string }>(
+      'SELECT discount_thb, pkg_promo_thb, net_total_thb FROM dailywell.pos_orders WHERE order_id=$1',
+      [order.body.order_id],
+    );
+    expect(Number(savedOrder.rows[0].discount_thb)).toBe(10);
+    expect(Number(savedOrder.rows[0].pkg_promo_thb)).toBe(0);
+    expect(Number(savedOrder.rows[0].net_total_thb)).toBe(review.body.subtotal - 10);
+
+    await request(app.getHttpServer()).post('/order-reviews').auth(owner.accessToken, { type: 'bearer' })
+      .send({
+        branch_code: 'BR-02',
+        member_id: member.rows[0].member_id,
+        payment_method: 'CASH',
+        manual_discount_thb: 10,
+        redeem_points: true,
+        items: [{ menu_id: menuIds.dressing, qty: 1 }],
+      }).expect(400);
+  });
+
+  it('confirms a product with stock deduction disabled without checking or changing its BOM inventory', async () => {
+    await database.query('UPDATE dailywell.menu_items SET stock_deduction_enabled=FALSE WHERE menu_id=$1', [menuIds.dressing]);
+    await database.query(
+      'INSERT INTO dailywell.recipe_bom (shop_code, menu_id, ingredient_id, qty_per_unit) VALUES ($1,$2,$3,2)',
+      ['SHP-DAILYWELL', menuIds.dressing, ingredientId],
+    );
+    await database.query(
+      'UPDATE dailywell.branch_inventory SET on_hand_recipe_qty=0 WHERE shop_code=$1 AND branch_code=$2 AND ingredient_id=$3',
+      ['SHP-DAILYWELL', 'BR-02', ingredientId],
+    );
+    const review = await request(app.getHttpServer()).post('/order-reviews').auth(owner.accessToken, { type: 'bearer' })
+      .send({ branch_code: 'BR-02', payment_method: 'PROMPTPAY_TRANSFER', items: [{ menu_id: menuIds.dressing, qty: 1 }] }).expect(201);
+    const order = await request(app.getHttpServer()).post(`/order-reviews/${review.body.review_id}/confirm`)
+      .auth(owner.accessToken, { type: 'bearer' }).expect(201);
+
+    const stock = await database.query<{ on_hand_recipe_qty: string }>(
+      'SELECT on_hand_recipe_qty FROM dailywell.branch_inventory WHERE branch_code=$1 AND ingredient_id=$2',
+      ['BR-02', ingredientId],
+    );
+    expect(Number(stock.rows[0].on_hand_recipe_qty)).toBe(0);
+    const movements = await database.query(
+      'SELECT movement_id FROM dailywell.stock_movements WHERE reference_code=$1',
+      [order.body.order_code],
+    );
+    expect(movements.rows).toHaveLength(0);
+  });
+
+  it('displays editable category-based product codes while keeping numeric menu references', async () => {
+    const category = await request(app.getHttpServer()).post('/catalog/categories').auth(owner.accessToken, { type: 'bearer' })
+      .send({ category_name: 'Codes test', product_prefix: 'tst' }).expect(201);
+    const categoryId = category.body.category_id;
+    await request(app.getHttpServer()).post('/catalog/categories').auth(owner.accessToken, { type: 'bearer' })
+      .send({ category_name: 'Duplicate', product_prefix: 'TST' }).expect(400);
+    await request(app.getHttpServer()).patch(`/catalog/categories/${categoryId}`).auth(owner.accessToken, { type: 'bearer' })
+      .send({ product_prefix: 'invalid-prefix' }).expect(400);
+    await database.query(
+      `INSERT INTO dailywell.menu_items (shop_code, menu_name, category, category_id)
+       SELECT 'SHP-DAILYWELL', 'Code test', 'Codes test', $1 FROM generate_series(1,99)`, [categoryId],
+    );
+    const product = await request(app.getHttpServer()).post('/menu-items').auth(owner.accessToken, { type: 'bearer' })
+      .send({ menu_name: 'Hundredth', category: 'Codes test', category_id: categoryId }).expect(201);
+    const id = String(product.body.menu_id);
+    let menus = await request(app.getHttpServer()).get('/menu-items').auth(owner.accessToken, { type: 'bearer' }).expect(200);
+    expect(menus.body.find((menu: { menu_id: number }) => String(menu.menu_id) === id).product_code).toBe('TST-100');
+    await request(app.getHttpServer()).patch(`/catalog/categories/${categoryId}`).auth(owner.accessToken, { type: 'bearer' })
+      .send({ product_prefix: 'NEW' }).expect(200);
+    menus = await request(app.getHttpServer()).get('/menu-items').auth(owner.accessToken, { type: 'bearer' }).expect(200);
+    expect(menus.body.find((menu: { menu_id: number }) => String(menu.menu_id) === id).product_code).toBe('NEW-100');
+    await request(app.getHttpServer()).get(`/menu-items/${id}/bom`).auth(owner.accessToken, { type: 'bearer' }).expect(200);
+    const destination = await request(app.getHttpServer()).post('/catalog/categories').auth(owner.accessToken, { type: 'bearer' })
+      .send({ category_name: 'Destination', product_prefix: 'DST' }).expect(201);
+    await request(app.getHttpServer()).patch(`/menu-items/${id}`).auth(owner.accessToken, { type: 'bearer' })
+      .send({ category_id: destination.body.category_id, category: 'Stale name' }).expect(200);
+    menus = await request(app.getHttpServer()).get('/menu-items').auth(owner.accessToken, { type: 'bearer' }).expect(200);
+    expect(menus.body.find((menu: { menu_id: number }) => String(menu.menu_id) === id))
+      .toMatchObject({ product_code: 'DST-01', category: 'Destination' });
+    await request(app.getHttpServer()).patch(`/catalog/categories/${destination.body.category_id}`)
+      .auth(owner.accessToken, { type: 'bearer' }).send({ category_name: 'Renamed' }).expect(200);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet([
+      { menu_id: id, menu_name: 'Hundredth', category: 'Renamed' },
+    ]), 'Menus');
+    const directory = await mkdtemp(join(tmpdir(), 'dailywell-excel-test-'));
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(directory);
+    try {
+      await request(app.getHttpServer()).post('/excel/import').auth(owner.accessToken, { type: 'bearer' })
+        .attach('file', XLSX.write(workbook, { bookType: 'xlsx', type: 'buffer' }) as Buffer, 'catalog.xlsx').expect(201);
+    } finally {
+      cwd.mockRestore();
+      await rm(directory, { recursive: true, force: true });
+    }
+    menus = await request(app.getHttpServer()).get('/menu-items').auth(owner.accessToken, { type: 'bearer' }).expect(200);
+    expect(menus.body.find((menu: { menu_id: number }) => String(menu.menu_id) === id).product_code).toBe('DST-01');
+  }, 15000);
 });

@@ -33,8 +33,8 @@ export class PromosController {
   }
 
   @Get('customer-slides')
-  listCustomerSlides(@Req() request: any, @Query('branch_scope') branchScope?: string) {
-    return this.promos.listCustomerSlides(request.user, branchScope);
+  listCustomerSlides(@Req() request: any, @Query('branch_scope') branchScope?: string, @Query('effective') effective?: string) {
+    return this.promos.listCustomerSlides(request.user, branchScope, effective === 'true');
   }
 
   @Put('customer-slides')

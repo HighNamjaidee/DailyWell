@@ -44,7 +44,7 @@ export const sections: MenuItem[] = [
 ];
 
 export function newTabProps(href: string) {
-  return ['/pos', '/backoffice/kitchen'].includes(href) ? { target: '_blank', rel: 'opener' } : {};
+  return href === '/backoffice/kitchen' ? { target: '_blank', rel: 'opener' } : {};
 }
 
 export function visibleSections(role: string | undefined) {

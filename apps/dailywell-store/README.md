@@ -16,6 +16,10 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+## Customer preview
+
+Configure customer-display slides and recommended menus in Backoffice > โปรโมชันและเมนูแนะนำ, then save them. POS uses its branch settings, or the saved "ทุกสาขา" settings when the branch has none. Active slides rotate at the configured interval; active, in-date promotions marked for customer display are also shown. Open the customer preview from POS to display the settings.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.

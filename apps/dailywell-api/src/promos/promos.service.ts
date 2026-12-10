@@ -202,14 +202,14 @@ export class PromosService {
     return { subtotal, discount, netTotal, promotions };
   }
 
-  async listCustomerSlides(context: AuthContext, requestedBranchScope?: string) {
+  async listCustomerSlides(context: AuthContext, requestedBranchScope?: string, effective = false) {
     const branchScope = await this.resolveBranchScope(context, requestedBranchScope ?? context.branchCode);
-    const [settings, slides] = await Promise.all([
+    const loadSettings = (scope: string) => Promise.all([
       this.database.query(
         `SELECT slide_duration_seconds, recommended_menu_ids
          FROM dailywell.customer_display_settings
          WHERE shop_code=$1 AND branch_scope=$2`,
-        [context.shopCode, branchScope],
+        [context.shopCode, scope],
       ),
       this.database.query(
         `SELECT slide_id, slide_code, slide_order, badge, price_tag, title,
@@ -217,12 +217,18 @@ export class PromosService {
          FROM dailywell.customer_display_slides
          WHERE shop_code=$1 AND branch_scope=$2
          ORDER BY slide_order, slide_id`,
-        [context.shopCode, branchScope],
+        [context.shopCode, scope],
       ),
     ]);
+    let [settings, slides] = await loadSettings(branchScope);
+    let effectiveScope = branchScope;
+    if (effective && branchScope !== 'ALL' && !settings.rows.length) {
+      [settings, slides] = await loadSettings('ALL');
+      if (settings.rows.length) effectiveScope = 'ALL';
+    }
 
     return {
-      branch_scope: branchScope,
+      branch_scope: effectiveScope,
       slide_duration_seconds: Number(settings.rows[0]?.slide_duration_seconds ?? 4.5),
       recommended_menu_ids: settings.rows[0]?.recommended_menu_ids ?? [],
       slides: slides.rows,

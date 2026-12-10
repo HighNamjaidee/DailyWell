@@ -1,5 +1,24 @@
 @import "tailwindcss";
 
+@theme {
+  --text-xs: calc(var(--base-font-size) * 0.75);
+  --text-sm: calc(var(--base-font-size) * 0.875);
+  --text-base: var(--base-font-size);
+  --text-lg: calc(var(--base-font-size) * 1.125);
+  --text-xl: calc(var(--base-font-size) * 1.25);
+  --text-2xl: calc(var(--base-font-size) * 1.5);
+  --text-3xl: calc(var(--base-font-size) * 1.875);
+  --text-4xl: calc(var(--base-font-size) * 2.25);
+  --text-5xl: calc(var(--base-font-size) * 3);
+  --text-6xl: calc(var(--base-font-size) * 3.75);
+  --text-7xl: calc(var(--base-font-size) * 4.5);
+  --text-8xl: calc(var(--base-font-size) * 6);
+  --text-9xl: calc(var(--base-font-size) * 8);
+  --text-micro: calc(var(--base-font-size) * 0.5625);
+  --text-caption: calc(var(--base-font-size) * 0.625);
+  --text-label: calc(var(--base-font-size) * 0.6875);
+}
+
 :root {
   --brand-50: #e4ffea;
   --brand-100: #cdfad7;

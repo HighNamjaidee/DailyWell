@@ -72,7 +72,7 @@ export class CatalogService {
   async listCategories(context: AuthContext) {
     await this.ensureCatalogClassificationSchema();
     const result = await this.database.query(
-      `SELECT category_id, category_name, sort_order, is_active
+      `SELECT category_id, category_name, product_prefix, sort_order, is_active
        FROM dailywell.menu_categories
        WHERE shop_code=$1 AND is_deleted=FALSE
        ORDER BY sort_order, category_name`,
@@ -85,29 +85,48 @@ export class CatalogService {
     await this.ensureCatalogClassificationSchema();
     const name = String(body.category_name ?? '').trim();
     if (!name || name.length > 120) throw new BadRequestException('Invalid category_name');
+    const prefix = this.validateProductPrefix(body.product_prefix);
     const result = await this.database.query(
       `INSERT INTO dailywell.menu_categories
-       (shop_code, category_name, sort_order, is_active)
-       VALUES ($1,$2,$3,$4)
-       RETURNING category_id, category_name, sort_order, is_active`,
-      [context.shopCode, name, Number(body.sort_order ?? 0), body.is_active !== false],
+       (shop_code, category_name, product_prefix, sort_order, is_active)
+       VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT (shop_code, product_prefix) DO NOTHING
+       RETURNING category_id, category_name, product_prefix, sort_order, is_active`,
+      [context.shopCode, name, prefix, Number(body.sort_order ?? 0), body.is_active !== false],
     );
+    if (!result.rows.length) throw new BadRequestException('Product prefix is already in use');
     return result.rows[0];
+  }
+
+  private validateProductPrefix(value: unknown): string {
+    if (typeof value !== 'string' || !/^[A-Z][A-Z0-9]{0,19}$/.test(value.trim().toUpperCase())) {
+      throw new BadRequestException('Product prefix must contain 1-20 letters or numbers and start with a letter');
+    }
+    return value.trim().toUpperCase();
   }
 
   async patchCategory(context: AuthContext, categoryId: number, body: Record<string, unknown>) {
     await this.ensureCatalogClassificationSchema();
-    const allowed = new Set(['category_name', 'sort_order', 'is_active']);
+    const allowed = new Set(['category_name', 'product_prefix', 'sort_order', 'is_active']);
     const entries = Object.entries(body).filter(([key]) => allowed.has(key));
     if (!entries.length) throw new BadRequestException('No supported changes provided');
     const setClause = entries.map(([key], index) => `${key}=$${index + 3}`).join(', ');
-    const values = entries.map(([key, value]) => key === 'category_name' ? String(value).trim() : value);
-    const result = await this.database.query(
+    const values = entries.map(([key, value]) => key === 'category_name' ? String(value).trim() : key === 'product_prefix' ? this.validateProductPrefix(value) : value);
+    let result;
+    try {
+      result = await this.database.query(
       `UPDATE dailywell.menu_categories SET ${setClause}, updated_at=NOW()
        WHERE shop_code=$1 AND category_id=$2 AND is_deleted=FALSE
-       RETURNING category_id, category_name, sort_order, is_active`,
+       RETURNING category_id, category_name, product_prefix, sort_order, is_active`,
       [context.shopCode, categoryId, ...values],
-    );
+      );
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === '23505' &&
+          'constraint' in error && error.constraint === 'menu_categories_shop_product_prefix_key') {
+        throw new BadRequestException('Product prefix is already in use');
+      }
+      throw error;
+    }
     if (!result.rows.length) throw new BadRequestException('Category not found');
     return result.rows[0];
   }
@@ -258,9 +277,10 @@ export class CatalogService {
               ), 0) AS ingredient_and_packaging_cost`
       : '';
     const result = await this.database.query(
-      `SELECT menu_id, shop_code, menu_name, category, container_type,
+      `SELECT menu_id, mi.shop_code, menu_name, category, container_type,
               serving_unit, pos_price_thb, delivery_price_thb,
-              target_gp_percent, image_url, is_active, category_id,
+              target_gp_percent, image_url, mi.is_active, mi.stock_deduction_enabled, mi.category_id,
+              c.product_prefix || '-' || lpad(mi.product_number::text, GREATEST(2, length(mi.product_number::text)), '0') AS product_code,
               description, seasons, prep_steps${costSelect},
               COALESCE((
                 SELECT jsonb_agg(jsonb_build_object(
@@ -281,6 +301,7 @@ export class CatalogService {
                   AND b.is_deleted=FALSE AND i.is_deleted=FALSE
               ), '[]'::jsonb) AS bom_items
        FROM dailywell.menu_items mi
+       JOIN dailywell.menu_categories c ON c.category_id=mi.category_id AND c.shop_code=mi.shop_code
        WHERE mi.shop_code = $1 AND mi.is_deleted = FALSE
        ORDER BY menu_id`,
       [context.shopCode],
@@ -313,6 +334,9 @@ export class CatalogService {
     const targetGp = this.validateNonNegativeNumber(body.target_gp_percent ?? 49.47, 'target_gp_percent');
     if (targetGp > 95) throw new BadRequestException('target_gp_percent must not exceed 95');
     if (body.is_active !== undefined && typeof body.is_active !== 'boolean') throw new BadRequestException('Invalid is_active');
+    if (body.stock_deduction_enabled !== undefined && typeof body.stock_deduction_enabled !== 'boolean') {
+      throw new BadRequestException('Invalid stock_deduction_enabled');
+    }
     return this.database.transaction(async (client) => {
       let categoryName = initialCategory;
       let categoryId: number | null = body.category_id == null ? null : Number(body.category_id);
@@ -330,14 +354,15 @@ export class CatalogService {
         `INSERT INTO dailywell.menu_items
          (shop_code, menu_name, category, category_id, container_type, serving_unit,
           pos_price_thb, delivery_price_thb, target_gp_percent, image_url, is_active,
-          description, seasons, prep_steps)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14::jsonb)
+          description, seasons, prep_steps, stock_deduction_enabled)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14::jsonb,$15)
          RETURNING *`,
         [
           context.shopCode, menuName, categoryName, categoryId,
           body.container_type ?? 'BOX', body.serving_unit ?? 'กล่อง',
           posPrice, deliveryPrice, targetGp, this.validateImageUrl(body.image_url),
           body.is_active ?? true, description, JSON.stringify(seasons), JSON.stringify(prepSteps),
+          body.stock_deduction_enabled ?? false,
         ],
       );
       await this.replaceMenuTags(client, context, Number(result.rows[0].menu_id), body.tags);
@@ -422,6 +447,10 @@ export class CatalogService {
       if (typeof value !== 'boolean') throw new BadRequestException('Invalid is_active');
       return value;
     }
+    if (key === 'stock_deduction_enabled') {
+      if (typeof value !== 'boolean') throw new BadRequestException('Invalid stock_deduction_enabled');
+      return value;
+    }
     if (['pos_price_thb', 'delivery_price_thb', 'target_gp_percent'].includes(key)) {
       const number = this.validateNonNegativeNumber(value, key);
       if (key === 'target_gp_percent' && number > 95) throw new BadRequestException('target_gp_percent must not exceed 95');
@@ -442,11 +471,22 @@ export class CatalogService {
     const allowed = new Set([
       'menu_name', 'category', 'category_id', 'container_type', 'serving_unit', 'pos_price_thb',
       'delivery_price_thb', 'target_gp_percent', 'image_url', 'is_active',
-      'description', 'seasons', 'prep_steps',
+      'description', 'seasons', 'prep_steps', 'stock_deduction_enabled',
     ]);
     const entries = Object.entries(body).filter(([key]) => allowed.has(key));
     if (!entries.length && body.tags === undefined && !hasBom) throw new BadRequestException('No supported changes provided');
     return this.database.transaction(async (client) => {
+      if (body.category_id === undefined && body.category !== undefined) {
+        const categoryName = this.validateMenuPatchValue('category', body.category);
+        const category = await client.query(
+          `SELECT category_id FROM dailywell.menu_categories
+           WHERE shop_code=$1 AND category_name=$2 AND is_deleted=FALSE AND is_active=TRUE
+           ORDER BY category_id LIMIT 1`,
+          [context.shopCode, categoryName],
+        );
+        if (!category.rows.length) throw new BadRequestException('Category not found');
+        entries.push(['category_id', category.rows[0].category_id]);
+      }
       if (body.category_id !== undefined) {
         const categoryId = body.category_id == null ? null : Number(body.category_id);
         if (categoryId !== null && (!Number.isInteger(categoryId) || categoryId <= 0)) throw new BadRequestException('Invalid category_id');
@@ -458,7 +498,8 @@ export class CatalogService {
           );
           if (!category.rows.length) throw new BadRequestException('Category not found');
           const categoryEntry = entries.find(([key]) => key === 'category');
-          if (!categoryEntry) entries.push(['category', String(category.rows[0].category_name)]);
+          if (categoryEntry) categoryEntry[1] = String(category.rows[0].category_name);
+          else entries.push(['category', String(category.rows[0].category_name)]);
         } else {
           if (!entries.some(([key]) => key === 'category')) throw new BadRequestException('Category is required');
         }
