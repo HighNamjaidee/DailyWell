@@ -82,7 +82,9 @@ describe('AuthService', () => {
 
   it('sets the default initial PIN on newly created user accounts', async () => {
     const branchQuery = vi.fn().mockResolvedValue({ rows: [{ branch_code: 'BR-01' }] });
-    const insertQuery = vi.fn().mockResolvedValue({ rows: [] });
+    const insertQuery = vi.fn(async (sql: string) => sql.includes('running_number_sequences')
+      ? { rows: [{ last_number: '1' }] }
+      : { rows: [] });
     const database = {
       query: branchQuery,
       transaction: async (work: (client: { query: typeof insertQuery }) => Promise<unknown>) => work({ query: insertQuery }),
@@ -100,6 +102,7 @@ describe('AuthService', () => {
     );
     const insert = insertQuery.mock.calls.find(([sql]) => sql.includes('INSERT INTO dailywell.users'));
     const values = insert?.[1] as unknown[];
+    expect(values[0]).toBe('EMP-0001');
     expect(await bcrypt.compare('000000', String(values[7]))).toBe(true);
   });
 

@@ -2,12 +2,11 @@
 
 import Link from 'next/link';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ArrowRight, BellRing, ChartNoAxesCombined, CircleDollarSign, Download, LogOut, Menu, ReceiptText, TicketPercent, UserRound } from 'lucide-react';
-import { clearSession, apiRequest, downloadApi, getActualSession, getSession } from '@/lib/api';
+import { ArrowRight, BellRing, ChartNoAxesCombined, CircleDollarSign, Download, ReceiptText, TicketPercent, UserRound } from 'lucide-react';
+import { apiRequest, downloadApi, getActualSession, getSession } from '@/lib/api';
 import { useRouter } from 'next/navigation';
-import { BackofficeNavigation, newTabProps, visibleSections } from '@/components/backoffice-navigation';
-import { RoleViewControl } from '@/components/role-view-control';
-import { roleForView, setRoleView, useRoleView } from '@/lib/role-view';
+import { newTabProps, visibleSections } from '@/components/backoffice-navigation';
+import { roleForView, useRoleView } from '@/lib/role-view';
 
 type DailyDashboard = {
   net_sales_thb: number;
@@ -37,7 +36,6 @@ export default function BackofficePage() {
   const [alerts, setAlerts] = useState<Record<string, unknown>[] | null>(null);
   const [orders, setOrders] = useState<Record<string, unknown>[] | null>(null);
   const [orderError, setOrderError] = useState('');
-  const [drawerOpen, setDrawerOpen] = useState(false);
   useEffect(() => {
     if (!getSession()) {
       router.replace('/login');
@@ -89,14 +87,7 @@ export default function BackofficePage() {
   const bepProgress = dailyTarget && dailyTarget > 0 && dailyBep != null ? Math.min(100, Math.max(0, dailyBep / dailyTarget * 100)) : null;
   const reportTime = overview?.as_of && Number.isFinite(Date.parse(overview.as_of)) ? new Date(overview.as_of).toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }) : null;
   return (
-    <div className="min-h-screen lg:flex">
-      <BackofficeNavigation session={session} pathname="/backoffice" drawerOpen={drawerOpen} setDrawerOpen={setDrawerOpen} onLogout={() => { setRoleView(null); clearSession(); router.replace('/login'); }} />
-
-      <div className="min-w-0 flex-1 pb-20 lg:pb-0">
-        <header className="sticky top-0 z-30 border-b border-[var(--border-soft)] bg-[var(--bg-surface)] px-4 py-3 sm:px-6"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><button type="button" aria-label="เปิดเมนูทั้งหมด" className="rounded-lg border border-[var(--border-soft)] p-2 lg:hidden" onClick={() => setDrawerOpen(true)}><Menu className="h-5 w-5" /></button><div className="min-w-0"><h1 className="text-lg font-bold sm:text-xl">ภาพรวมการดำเนินงาน</h1><p className="text-xs text-[var(--text-secondary)]">{session?.user.branchCode === 'ALL' ? 'ทุกสาขา' : `สาขา ${session?.user.branchCode || '-'}`}</p></div></div><div className="flex flex-wrap items-center justify-end gap-2"><RoleViewControl isSuperAdmin={actualRole === 'SUPER_ADMIN'} /><span className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-semibold">{viewRole || '-'}</span><button type="button" title="ออกจากระบบ" aria-label="ออกจากระบบ" className="rounded-lg border border-[var(--border-soft)] p-2.5" onClick={() => { setRoleView(null); clearSession(); router.replace('/login'); }}><LogOut className="h-4 w-4" /></button></div></div></header>
-
-        <main className="mx-auto w-full max-w-7xl space-y-7 px-4 py-6 sm:px-6">
-          {roleView && actualRole === 'SUPER_ADMIN' && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-900">กำลังจำลองสิทธิ์ {roleView} · ทำรายการได้ตามสิทธิ์บทบาทนี้</p>}
+    <main className="mx-auto w-full max-w-7xl space-y-7 px-4 py-6 sm:px-6">
           <section className="dw-card flex items-center gap-4 p-4 sm:p-5"><div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[var(--accent)] text-[var(--on-accent)]"><UserRound className="h-6 w-6" /></div><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="font-bold">สวัสดี, {session?.user.fullName || 'ผู้ใช้งาน'}</h2><span className="dw-cut-tag px-2 py-0.5 text-xs font-bold">{role || '-'}</span></div><p className="mt-1 text-sm font-semibold">{activeRoleCopy.title}</p><p className="mt-1 text-xs text-[var(--text-secondary)]">{activeRoleCopy.scope} · {activeRoleCopy.description}</p></div></section>
 
           <section aria-labelledby="overview-heading"><div className="mb-3 flex flex-wrap items-end justify-between gap-2"><h2 id="overview-heading" className="text-lg font-bold">ภาพรวมผลการดำเนินงานวันนี้</h2><span className="text-xs text-[var(--text-secondary)]">{session?.user.branchCode === 'ALL' ? 'ทุกสาขา' : `สาขา ${session?.user.branchCode || '-'}`}</span></div><div className="mb-4 h-0.5 bg-gradient-to-r from-[var(--cut-accent)] to-transparent" />
@@ -131,8 +122,6 @@ export default function BackofficePage() {
           {visible.some((item) => item.href === '/backoffice/orders') && <section className="grid gap-4 lg:grid-cols-3"><div className="dw-card p-5 lg:col-span-2"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-soft)] pb-3"><div><h2 className="font-bold">บิลยืนยันแล้วและคำสั่งซื้อล่าสุด</h2><p className="mt-1 text-xs text-[var(--text-secondary)]">บิลยืนยันวันนี้ · 10 รายการล่าสุด</p></div>{role !== 'KITCHEN_PREP' && <button type="button" className="flex items-center gap-2 rounded-lg border border-[var(--border-soft)] px-3 py-2 text-xs font-semibold" onClick={() => { const branch = session?.user.branchCode; const scope = branch && branch !== 'ALL' ? `?branch_code=${encodeURIComponent(branch)}` : ''; downloadApi(`/orders/confirmed/export${scope}`, `confirmed_orders_${branch || 'ALL'}.csv`).catch(() => setOrderError('ไม่สามารถส่งออกบิลได้')); }}><Download className="h-4 w-4" />ส่งออก CSV</button>}</div>
             {role === 'KITCHEN_PREP' ? <p className="py-8 text-center text-sm text-[var(--text-secondary)]">ข้อมูลการเงินไม่แสดงสำหรับตำแหน่งครัว</p> : orderError ? <p className="py-8 text-center text-sm text-red-700" role="alert">{orderError}</p> : orders === null ? <p className="py-8 text-center text-sm text-[var(--text-secondary)]">กำลังโหลดรายการ...</p> : orders.length === 0 ? <p className="py-8 text-center text-sm text-[var(--text-secondary)]">ยังไม่มีบิลยืนยันวันนี้</p> : <div className="overflow-x-auto"><table className="mt-3 w-full min-w-[560px] text-left text-sm"><thead className="bg-[var(--bg-subtle)] text-xs text-[var(--text-secondary)]"><tr><th className="p-2">เวลา</th><th className="p-2">เลขที่บิล</th><th className="p-2">สาขา</th><th className="p-2">ชำระเงิน</th><th className="p-2 text-right">ยอดสุทธิ</th></tr></thead><tbody>{orders.map((order) => <tr key={String(order.order_code)} className="border-b border-[var(--border-soft)]"><td className="p-2">{order.confirmed_at ? new Date(String(order.confirmed_at)).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) : '-'}</td><td className="p-2 font-semibold">{String(order.order_code)}</td><td className="p-2">{String(order.branch_code)}</td><td className="p-2">{String(order.payment_method || '-')}</td><td className="p-2 text-right">฿{formatMoney(order.net_total_thb as number | string)}</td></tr>)}</tbody></table></div>}</div>
             <div className="dw-card p-5"><div className="flex items-center justify-between gap-2 border-b border-[var(--border-soft)] pb-3"><h2 className="flex items-center gap-2 font-bold"><BellRing className="h-4 w-4 text-[var(--accent)]" />แจ้งเตือนเงินโอนเข้า</h2>{alerts && <span className="rounded-full bg-[var(--cut-soft)] px-2 py-1 text-xs font-semibold">{alerts.length} รายการ</span>}</div><div className="mt-3 space-y-2">{role === 'KITCHEN_PREP' ? <p className="py-4 text-sm text-[var(--text-secondary)]">ตรวจสอบคิวงานได้ที่หน้าคำสั่งซื้อ</p> : alerts === null ? <p className="py-4 text-sm text-[var(--text-secondary)]">ไม่สามารถแสดงข้อมูลได้ในขณะนี้</p> : alerts.length === 0 ? <p className="py-4 text-sm text-[var(--text-secondary)]">ยังไม่มีรายการแจ้งเตือน</p> : alerts.slice(0, 3).map((alert) => <div key={String(alert.alert_id)} className="rounded-lg border-l-4 border-[var(--cut-accent)] bg-[var(--bg-subtle)] p-3"><p className="text-sm font-bold">฿{formatMoney(alert.amount_thb as number | string)}</p><p className="mt-1 text-xs text-[var(--text-secondary)]">{String(alert.branch_code || '-')} · {alert.transfer_received_at ? new Date(String(alert.transfer_received_at)).toLocaleString('th-TH') : '-'}</p></div>)}</div><Link href="/backoffice/orders" {...newTabProps('/backoffice/orders')} className="mt-4 inline-flex items-center gap-1 text-sm font-semibold">ดูทั้งหมด <ArrowRight className="h-4 w-4" /></Link></div></section>}
-        </main>
-      </div>
-    </div>
+    </main>
   );
 }

@@ -1,74 +1,192 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service.js';
+import { encryptSecret } from '../common/secret-encryption.js';
 
 interface AuthContext { userCode: string; shopCode: string; role: string }
 
 const profileColumns = `shop_code, shop_name, brand_name, shop_description, shop_icon_url, contact_phone,
-  contact_email, website_url, cloudinary_folder, cloudinary_cloud_name, cloudinary_api_key,
-  (cloudinary_api_secret_encrypted IS NOT NULL) AS cloudinary_secret_configured`;
+  contact_email, website_url`;
 const limits: Record<string, number> = {
   shop_name: 180, brand_name: 180, shop_description: 2000, shop_icon_url: 2048,
-  contact_phone: 40, contact_email: 180, website_url: 2048, cloudinary_folder: 255,
-  cloudinary_cloud_name: 128, cloudinary_api_key: 128,
+  contact_phone: 40, contact_email: 180, website_url: 2048,
 };
 
 @Injectable()
 export class ShopProfileService {
   constructor(private readonly database: DatabaseService) {}
 
-  private async ensureCloudinaryColumn() {
+  private async ensureSlipVerificationSchema() {
     await this.database.query(
-      'ALTER TABLE dailywell.tenants ADD COLUMN IF NOT EXISTS cloudinary_folder VARCHAR(255)',
-    );
-    await this.database.query(
-      `ALTER TABLE dailywell.tenants
-       ADD COLUMN IF NOT EXISTS cloudinary_cloud_name VARCHAR(128),
-       ADD COLUMN IF NOT EXISTS cloudinary_api_key VARCHAR(128),
-       ADD COLUMN IF NOT EXISTS cloudinary_api_secret_encrypted TEXT`,
+      `CREATE TABLE IF NOT EXISTS dailywell.system_slip_verification (
+         config_id SMALLINT PRIMARY KEY DEFAULT 1,
+         enabled BOOLEAN NOT NULL DEFAULT FALSE,
+         verify_url TEXT,
+         api_key_encrypted TEXT,
+         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+       )`,
     );
   }
 
-  private prepareCloudinaryCredentialChanges(body: Record<string, unknown>, current: Record<string, unknown>) {
-    const clearCredentials = body.clear_cloudinary_credentials === true;
-    if (body.clear_cloudinary_credentials !== undefined && typeof body.clear_cloudinary_credentials !== 'boolean') {
-      throw new BadRequestException('Invalid clear_cloudinary_credentials');
+  async getSlipVerificationStatus(context: AuthContext) {
+    await this.ensureSlipVerificationSchema();
+    const result = await this.database.query(
+      `SELECT enabled, verify_url, api_key_encrypted
+       FROM dailywell.system_slip_verification WHERE config_id=1`,
+    );
+    const row = result.rows[0];
+    return {
+      enabled: Boolean(row?.enabled && String(row.verify_url ?? '').trim() && row.api_key_encrypted),
+    };
+  }
+
+  async getSlipVerificationSettings(context: AuthContext) {
+    if (context.role !== 'SUPER_ADMIN') throw new BadRequestException('Super Admin required');
+    await this.ensureSlipVerificationSchema();
+    const result = await this.database.query(
+      `SELECT enabled, verify_url, (api_key_encrypted IS NOT NULL) AS api_key_configured
+       FROM dailywell.system_slip_verification WHERE config_id=1`,
+    );
+    return result.rows[0] ?? { enabled: false, verify_url: '', api_key_configured: false };
+  }
+
+  async putSlipVerificationSettings(context: AuthContext, body: Record<string, unknown>) {
+    if (context.role !== 'SUPER_ADMIN') throw new BadRequestException('Super Admin required');
+    await this.ensureSlipVerificationSchema();
+    const enabled = body.enabled === true;
+    const verifyUrl = typeof body.verify_url === 'string' ? body.verify_url.trim() : '';
+    if (verifyUrl) {
+      try { const url = new URL(verifyUrl); if (!['http:', 'https:'].includes(url.protocol)) throw new Error(); }
+      catch { throw new BadRequestException('Invalid verify_url'); }
     }
-    const rawSecret = body.cloudinary_api_secret;
-    if (rawSecret !== undefined && typeof rawSecret !== 'string') throw new BadRequestException('Invalid cloudinary_api_secret');
-    const secret = typeof rawSecret === 'string' ? rawSecret.trim() : '';
-    if (secret.length > 512) throw new BadRequestException('Invalid cloudinary_api_secret');
-    if (clearCredentials && secret) {
-      throw new BadRequestException('Cannot set and clear Cloudinary credentials at the same time');
-    }
-    const cloudName = clearCredentials
-      ? null
-      : Object.hasOwn(body, 'cloudinary_cloud_name')
-        ? typeof body.cloudinary_cloud_name === 'string' ? body.cloudinary_cloud_name.trim() || null : null
-        : current.cloudinary_cloud_name;
-    const apiKey = clearCredentials
-      ? null
-      : Object.hasOwn(body, 'cloudinary_api_key')
-        ? typeof body.cloudinary_api_key === 'string' ? body.cloudinary_api_key.trim() || null : null
-        : current.cloudinary_api_key;
-    if (!clearCredentials) {
-      if (cloudName && !/^[a-z0-9-]+$/i.test(String(cloudName))) throw new BadRequestException('Invalid cloudinary_cloud_name');
-      if (apiKey && !/^[a-z0-9]+$/i.test(String(apiKey))) throw new BadRequestException('Invalid cloudinary_api_key');
-    }
-    const hasSecret = !clearCredentials && (Boolean(secret) || Boolean(current.cloudinary_secret_configured));
-    if (Boolean(cloudName) !== Boolean(apiKey) || Boolean(cloudName) !== hasSecret) {
-      throw new BadRequestException('Cloudinary Cloud Name, API Key, and API Secret must all be configured');
-    }
-    let encryptedSecret: string | null = null;
-    if (secret) {
-      try {
-        encryptedSecret = encryptSecret(secret);
-      } catch {
-        throw new BadRequestException('Cloudinary credentials encryption is not configured on the server');
+    if (enabled && !verifyUrl) throw new BadRequestException('verify_url is required when verification is enabled');
+    const apiKey = typeof body.api_key === 'string' ? body.api_key.trim() : '';
+    if (enabled && !apiKey) {
+      const current = await this.database.query(
+        'SELECT api_key_encrypted FROM dailywell.system_slip_verification WHERE config_id=1',
+      );
+      if (!current.rows[0]?.api_key_encrypted) {
+        throw new BadRequestException('api_key is required when verification is enabled');
       }
     }
-    return { clearCredentials, encryptedSecret };
+    let encryptedKey: string | null = null;
+    if (apiKey) {
+      try { encryptedKey = encryptSecret(apiKey); }
+      catch { throw new BadRequestException('SLIP_API_KEY_ENCRYPTION_KEY is not configured on the server'); }
+    }
+    const result = await this.database.query(
+      `INSERT INTO dailywell.system_slip_verification
+       (config_id, enabled, verify_url${encryptedKey ? ', api_key_encrypted' : ''}, updated_at)
+       VALUES (1,$1,$2${encryptedKey ? ', $3' : ''},NOW())
+       ON CONFLICT (config_id) DO UPDATE SET
+         enabled=EXCLUDED.enabled,
+         verify_url=EXCLUDED.verify_url,
+         api_key_encrypted=CASE WHEN EXCLUDED.api_key_encrypted IS NOT NULL
+           THEN EXCLUDED.api_key_encrypted ELSE dailywell.system_slip_verification.api_key_encrypted END,
+         updated_at=NOW()
+       RETURNING enabled, verify_url, (api_key_encrypted IS NOT NULL) AS api_key_configured`,
+      encryptedKey ? [enabled, verifyUrl || null, encryptedKey] : [enabled, verifyUrl || null],
+    );
+    if (enabled && !result.rows[0].api_key_configured) {
+      throw new BadRequestException('api_key is required when verification is enabled');
+    }
+    return result.rows[0];
   }
+
+  private assertShop(context: AuthContext, shopId: string) {
+    if (shopId !== context.shopCode && context.role !== 'SUPER_ADMIN') {
+      throw new BadRequestException('Shop outside assigned scope');
+    }
+  }
+
+  private async ensurePaymentSettingsSchema() {
+    await this.database.query(
+      `ALTER TABLE dailywell.branch_payment_accounts
+       ADD COLUMN IF NOT EXISTS account_last4 VARCHAR(4)`,
+    );
+  }
+
+  async getPaymentSettings(context: AuthContext, shopId: string) {
+    this.assertShop(context, shopId);
+    await this.ensurePaymentSettingsSchema();
+    const result = await this.database.query(
+      `SELECT promptpay_type, promptpay_id, bank_name, bank_account_no,
+              bank_account_name, account_last4
+       FROM dailywell.branch_payment_accounts
+       WHERE shop_code=$1 AND is_deleted=FALSE AND status='ACTIVE'
+       ORDER BY is_primary_account DESC, account_id LIMIT 1`,
+      [shopId],
+    );
+    return result.rows[0] ?? {
+      promptpay_type: 'PHONE',
+      promptpay_id: '',
+      bank_name: '',
+      bank_account_no: '',
+      bank_account_name: '',
+      account_last4: '',
+    };
+  }
+
+  async putPaymentSettings(context: AuthContext, shopId: string, body: Record<string, unknown>) {
+    this.assertShop(context, shopId);
+    await this.ensurePaymentSettingsSchema();
+    const branch = await this.database.query(
+      `SELECT branch_code FROM dailywell.branches
+       WHERE shop_code=$1 AND is_deleted=FALSE
+       ORDER BY branch_code LIMIT 1`,
+      [shopId],
+    );
+    if (!branch.rows.length) throw new NotFoundException('No branch found for shop');
+    const branchCode = String(branch.rows[0].branch_code);
+    const type = String(body.promptpay_type ?? 'PHONE');
+    const storedType = type === 'NATID' ? 'NATIONAL_ID' : type;
+    const id = String(body.promptpay_id ?? '').replace(/[^0-9]/g, '');
+    if (!['PHONE', 'NATIONAL_ID', 'NATID', 'EWALLET', 'NONE'].includes(type)) throw new BadRequestException('Invalid promptpay_type');
+    if (type === 'PHONE' && id && id.length !== 10) throw new BadRequestException('PHONE PromptPay ID must contain 10 digits');
+    if (['NATIONAL_ID', 'NATID'].includes(type) && id && id.length !== 13) throw new BadRequestException('NATID PromptPay ID must contain 13 digits');
+    const bankAccountNo = typeof body.bank_account_no === 'string'
+      ? body.bank_account_no.replace(/[^0-9]/g, '')
+      : '';
+    const last4 = bankAccountNo.length >= 4 ? bankAccountNo.slice(-4) : '';
+    return this.database.transaction(async (client) => {
+      const existing = await client.query(
+        `SELECT account_id FROM dailywell.branch_payment_accounts
+         WHERE shop_code=$1 AND branch_code=$2
+         ORDER BY is_deleted, is_primary_account DESC, account_id
+         LIMIT 1 FOR UPDATE`,
+        [shopId, branchCode],
+      );
+      const values = [
+        storedType, id || null,
+        typeof body.bank_name === 'string' ? body.bank_name.trim() || null : null,
+        typeof body.bank_account_no === 'string' ? body.bank_account_no.trim() || null : null,
+        typeof body.bank_account_name === 'string' ? body.bank_account_name.trim() || null : null,
+        last4 || null,
+      ];
+      const result = existing.rows.length
+        ? await client.query(
+          `UPDATE dailywell.branch_payment_accounts
+           SET promptpay_type=$1, promptpay_id=$2, bank_name=$3, bank_account_no=$4,
+               bank_account_name=$5, account_last4=$6, is_deleted=FALSE,
+               deleted_at=NULL, deleted_by=NULL, updated_at=NOW()
+           WHERE account_id=$7 AND shop_code=$8 AND branch_code=$9
+           RETURNING promptpay_type,promptpay_id,bank_name,bank_account_no,bank_account_name,
+                     account_last4`,
+          [...values, existing.rows[0].account_id, shopId, branchCode],
+        )
+        : await client.query(
+          `INSERT INTO dailywell.branch_payment_accounts
+           (shop_code, branch_code, promptpay_type, promptpay_id, bank_name,
+            bank_account_no, bank_account_name, account_last4, is_primary_account, status)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,TRUE,'ACTIVE')
+           RETURNING promptpay_type,promptpay_id,bank_name,bank_account_no,bank_account_name,
+                     account_last4`,
+          [shopId, branchCode, ...values],
+        );
+      return result.rows[0];
+    });
+  }
+
 
   async branding(context: AuthContext) {
     const result = await this.database.query(
@@ -80,29 +198,21 @@ export class ShopProfileService {
   }
 
   async profile(context: AuthContext) {
-    await this.ensureCloudinaryColumn();
     const result = await this.database.query(`SELECT ${profileColumns} FROM dailywell.tenants WHERE shop_code=$1 AND is_deleted=FALSE`, [context.shopCode]);
     if (!result.rows.length) throw new NotFoundException('Shop not found');
     return result.rows[0];
   }
 
   async update(context: AuthContext, body: Record<string, unknown>) {
-    await this.ensureCloudinaryColumn();
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Invalid shop profile');
-    const profileBody = { ...body };
-    delete profileBody.cloudinary_api_secret;
-    delete profileBody.clear_cloudinary_credentials;
-    const entries = Object.entries(profileBody);
-    if ((!entries.length && !body.cloudinary_api_secret && body.clear_cloudinary_credentials !== true)
-      || entries.some(([key]) => !Object.hasOwn(limits, key))) {
+    const entries = Object.entries(body);
+    if (!entries.length || entries.some(([key]) => !Object.hasOwn(limits, key))) {
       throw new BadRequestException('Unsupported shop profile fields');
     }
     const values = entries.map(([key, raw]) => {
       if (raw !== null && typeof raw !== 'string') throw new BadRequestException(`Invalid ${key}`);
       const value = typeof raw === 'string' ? raw.trim() : '';
       if (value.length > limits[key] || (!value && ['shop_name', 'brand_name'].includes(key))) throw new BadRequestException(`Invalid ${key}`);
-      if (value && key === 'cloudinary_cloud_name' && !/^[a-z0-9-]+$/i.test(value)) throw new BadRequestException('Invalid cloudinary_cloud_name');
-      if (value && key === 'cloudinary_api_key' && !/^[a-z0-9]+$/i.test(value)) throw new BadRequestException('Invalid cloudinary_api_key');
       if (value && key === 'contact_email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) throw new BadRequestException('Invalid contact_email');
       if (value && ['shop_icon_url', 'website_url'].includes(key)) {
         try {
@@ -115,16 +225,8 @@ export class ShopProfileService {
     return this.database.transaction(async (client) => {
       const before = await client.query(`SELECT ${profileColumns} FROM dailywell.tenants WHERE shop_code=$1 AND is_deleted=FALSE FOR UPDATE`, [context.shopCode]);
       if (!before.rows.length) throw new NotFoundException('Shop not found');
-      const { clearCredentials, encryptedSecret } = this.prepareCloudinaryCredentialChanges(body, before.rows[0]);
       const updateValues: unknown[] = [context.shopCode, ...values];
       const setParts = entries.map(([key], index) => `${key}=$${index + 2}`);
-      if (encryptedSecret) {
-        updateValues.push(encryptedSecret);
-        setParts.push(`cloudinary_api_secret_encrypted=$${updateValues.length}`);
-      }
-      if (clearCredentials) {
-        setParts.push('cloudinary_cloud_name=NULL', 'cloudinary_api_key=NULL', 'cloudinary_api_secret_encrypted=NULL');
-      }
       const updated = await client.query(`UPDATE dailywell.tenants SET ${setParts.join(', ')}, updated_at=NOW() WHERE shop_code=$1 AND is_deleted=FALSE RETURNING ${profileColumns}`, updateValues);
       await client.query(
         `INSERT INTO dailywell.audit_logs (shop_code, branch_code, actor_user_code, actor_role_code, action_type, target_table, target_id, before_data, after_data)
@@ -137,13 +239,10 @@ export class ShopProfileService {
 
   async listTenants(context: AuthContext) {
     if (context.role !== 'SUPER_ADMIN') throw new BadRequestException('Super Admin required');
-    await this.ensureCloudinaryColumn();
     const result = await this.database.query(
       `SELECT shop_code, shop_slug, shop_name, brand_name, status, plan_code,
               payment_status, subscription_start_at, expiry_date,
               shop_description, shop_icon_url, contact_phone, contact_email, website_url,
-              cloudinary_folder, cloudinary_cloud_name, cloudinary_api_key,
-              (cloudinary_api_secret_encrypted IS NOT NULL) AS cloudinary_secret_configured,
               created_at, updated_at
        FROM dailywell.tenants
        WHERE is_deleted = FALSE
@@ -213,14 +312,9 @@ export class ShopProfileService {
 
   async updateTenant(context: AuthContext, shopCode: string, body: Record<string, unknown>) {
     if (context.role !== 'SUPER_ADMIN') throw new BadRequestException('Super Admin required');
-    await this.ensureCloudinaryColumn();
-    const allowed = new Set(['shop_slug', 'shop_name', 'brand_name', 'status', 'plan_code', 'payment_status', 'expiry_date', 'shop_description', 'shop_icon_url', 'contact_phone', 'contact_email', 'website_url', 'cloudinary_folder', 'cloudinary_cloud_name', 'cloudinary_api_key']);
-    const tenantBody = { ...body };
-    delete tenantBody.cloudinary_api_secret;
-    delete tenantBody.clear_cloudinary_credentials;
-    const entries = Object.entries(tenantBody);
-    if ((!entries.length && !body.cloudinary_api_secret && body.clear_cloudinary_credentials !== true)
-      || entries.some(([key]) => !allowed.has(key))) {
+    const allowed = new Set(['shop_slug', 'shop_name', 'brand_name', 'status', 'plan_code', 'payment_status', 'expiry_date', 'shop_description', 'shop_icon_url', 'contact_phone', 'contact_email', 'website_url']);
+    const entries = Object.entries(body);
+    if (!entries.length || entries.some(([key]) => !allowed.has(key))) {
       throw new BadRequestException('No supported tenant changes');
     }
     if (entries.some(([key]) => key === 'status' && !['ACTIVE', 'TRIAL', 'SUSPENDED', 'ARCHIVED'].includes(String(body.status)))) throw new BadRequestException('Invalid tenant status');
@@ -229,7 +323,6 @@ export class ShopProfileService {
     return this.database.transaction(async (client) => {
       const before = await client.query(`SELECT ${profileColumns}, status, plan_code, payment_status, expiry_date, shop_slug FROM dailywell.tenants WHERE shop_code=$1 AND is_deleted=FALSE FOR UPDATE`, [shopCode]);
       if (!before.rows.length) throw new NotFoundException('Shop not found');
-      const { clearCredentials, encryptedSecret } = this.prepareCloudinaryCredentialChanges(body, before.rows[0]);
       if (body.plan_code) {
         const plan = await client.query('SELECT plan_code FROM dailywell.subscription_plans WHERE plan_code=$1 AND is_deleted=FALSE', [body.plan_code]);
         if (!plan.rows.length) throw new BadRequestException('Subscription plan not found');
@@ -240,7 +333,7 @@ export class ShopProfileService {
                AND status IN ('ACTIVE','TRIAL') AND shop_code<>$1`,
             [shopCode],
           );
-          if (Number(eligibleCount.rows[0].count) === 0) throw new BadRequestException('Cannot remove the last PLN-BHOUSE-ALL shop');
+          if (Number(eligibleCount.rows[0].count) === 0) throw new BadRequestException('Cannot remove the last administrator-designated shop');
         }
       }
       const values = entries.map(([key, value]) => {
@@ -251,20 +344,11 @@ export class ShopProfileService {
       });
       const updateValues: unknown[] = [shopCode, ...values];
       const setParts = entries.map(([key], index) => `${key}=$${index + 2}`);
-      if (encryptedSecret) {
-        updateValues.push(encryptedSecret);
-        setParts.push(`cloudinary_api_secret_encrypted=$${updateValues.length}`);
-      }
-      if (clearCredentials) {
-        setParts.push('cloudinary_cloud_name=NULL', 'cloudinary_api_key=NULL', 'cloudinary_api_secret_encrypted=NULL');
-      }
       const updated = await client.query(
         `UPDATE dailywell.tenants SET ${setParts.join(', ')}, updated_at=NOW()
          WHERE shop_code=$1 AND is_deleted=FALSE
          RETURNING shop_code, shop_slug, shop_name, brand_name, status, plan_code, payment_status,
-                    expiry_date, shop_description, shop_icon_url, contact_phone, contact_email, website_url,
-                    cloudinary_folder, cloudinary_cloud_name, cloudinary_api_key,
-                    (cloudinary_api_secret_encrypted IS NOT NULL) AS cloudinary_secret_configured`,
+                    expiry_date, shop_description, shop_icon_url, contact_phone, contact_email, website_url`,
         updateValues,
       );
       await client.query(
@@ -290,7 +374,7 @@ export class ShopProfileService {
              AND status IN ('ACTIVE','TRIAL') AND shop_code<>$1`,
           [shopCode],
         );
-        if (Number(eligibleCount.rows[0].count) === 0) throw new BadRequestException('Cannot delete the last PLN-BHOUSE-ALL shop');
+        if (Number(eligibleCount.rows[0].count) === 0) throw new BadRequestException('Cannot delete the last administrator-designated shop');
       }
       await client.query('UPDATE dailywell.tenants SET is_deleted=TRUE, deleted_at=NOW(), deleted_by=$1, updated_at=NOW() WHERE shop_code=$2', [context.userCode, shopCode]);
       await client.query('UPDATE dailywell.branches SET is_deleted=TRUE, deleted_at=NOW(), deleted_by=$1, updated_at=NOW() WHERE shop_code=$2 AND is_deleted=FALSE', [context.userCode, shopCode]);
@@ -333,7 +417,7 @@ export class ShopProfileService {
           [sourceShopCode],
         );
         if (Number(eligibleCount.rows[0].count) === 0) {
-          throw new BadRequestException('Cannot move the final branch of the last PLN-BHOUSE-ALL shop');
+          throw new BadRequestException('Cannot move the final branch of the last administrator-designated shop');
         }
       }
       if (isLastBranch && !confirmDeleteSource) {

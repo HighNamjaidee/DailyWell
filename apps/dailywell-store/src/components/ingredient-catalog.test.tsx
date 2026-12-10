@@ -9,8 +9,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('@/lib/api', () => ({ apiRequest: vi.fn(), getSession: vi.fn() }));
 
 const session = { accessToken: 'token', user: { userCode: 'OWNER', shopCode: 'SHOP-A', role: 'OWNER', branchCode: 'ALL', fullName: 'Owner', email: 'owner@example.test' } };
-const ingredient = { item_code: 'ING-1', item_name: 'แครอท', item_scope: 'INGREDIENT', purchase_unit: 'kg', recipe_unit: 'g', purchase_cost_thb: 120, pack_to_recipe_qty: 1000, yield_percent: 90, image_url: null };
-const packaging = { ...ingredient, item_code: 'PKG-1', item_name: 'กล่อง', item_scope: 'PACKAGING', purchase_unit: 'pack', recipe_unit: 'ชิ้น' };
+const ingredient = { ingredient_id: '1', item_name: 'แครอท', item_scope: 'INGREDIENT', purchase_unit: 'kg', recipe_unit: 'g', purchase_cost_thb: 120, pack_to_recipe_qty: 1000, yield_percent: 90, image_url: null };
+const packaging = { ...ingredient, ingredient_id: '2', item_name: 'กล่อง', item_scope: 'PACKAGING', purchase_unit: 'pack', recipe_unit: 'ชิ้น' };
 
 describe('ingredient and packaging catalogs', () => {
   beforeEach(() => {
@@ -18,7 +18,7 @@ describe('ingredient and packaging catalogs', () => {
     vi.mocked(apiRequest).mockImplementation(async (path, options) => {
       if (path === '/ingredients' && !options?.method) return [ingredient, packaging];
       if (path === '/ingredients' && options?.method === 'POST') return JSON.parse(String(options.body));
-      if (path === '/ingredients/ING-1' && options?.method === 'PATCH') return { ...ingredient, ...JSON.parse(String(options.body)) };
+      if (path === '/ingredients/1' && options?.method === 'PATCH') return { ...ingredient, ...JSON.parse(String(options.body)) };
       throw new Error('Unexpected request');
     });
   });
@@ -37,12 +37,12 @@ describe('ingredient and packaging catalogs', () => {
     await screen.findByText('กล่อง');
     fireEvent.click(screen.getByRole('button', { name: 'เพิ่มบรรจุภัณฑ์' }));
     const dialog = screen.getByRole('dialog');
-    fireEvent.change(within(dialog).getByLabelText('รหัส'), { target: { value: 'PKG-2' } });
     fireEvent.change(within(dialog).getByLabelText('ชื่อ'), { target: { value: 'แก้ว' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'บันทึก' }));
     expect(await screen.findByText('เพิ่มรายการแล้ว')).toBeTruthy();
     const call = vi.mocked(apiRequest).mock.calls.find(([path, options]) => path === '/ingredients' && options?.method === 'POST');
-    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ item_code: 'PKG-2', item_name: 'แก้ว', item_scope: 'PACKAGING', purchase_unit: 'pack', recipe_unit: 'ชิ้น' });
+    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ item_name: 'แก้ว', item_scope: 'PACKAGING', purchase_unit: 'pack', recipe_unit: 'ชิ้น' });
+    expect(JSON.parse(String(call?.[1]?.body))).not.toHaveProperty('ingredient_id');
     expect(screen.getByText('แก้ว')).toBeTruthy();
   });
 
@@ -50,11 +50,11 @@ describe('ingredient and packaging catalogs', () => {
     render(<IngredientCatalog scope="INGREDIENT" />);
     fireEvent.click(await screen.findByRole('button', { name: 'แก้ไข แครอท' }));
     const dialog = screen.getByRole('dialog');
-    expect((within(dialog).getByLabelText('รหัส') as HTMLInputElement).disabled).toBe(true);
+    expect(within(dialog).queryByLabelText('รหัส')).toBeNull();
     fireEvent.change(within(dialog).getByLabelText('ชื่อ'), { target: { value: 'แครอทใหม่' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'บันทึก' }));
     expect(await screen.findByText('แครอทใหม่')).toBeTruthy();
-    const call = vi.mocked(apiRequest).mock.calls.find(([path]) => path === '/ingredients/ING-1');
+    const call = vi.mocked(apiRequest).mock.calls.find(([path]) => path === '/ingredients/1');
     expect(JSON.parse(String(call?.[1]?.body))).not.toHaveProperty('item_scope');
   });
 

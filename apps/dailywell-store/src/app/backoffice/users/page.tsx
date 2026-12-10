@@ -24,6 +24,13 @@ type StaffForm = {
   password: string;
 };
 type Branch = { branch_code: string; branch_name: string };
+const roleLabels: Record<string, string> = {
+  SUPER_ADMIN: "ผู้ดูแลระบบ",
+  OWNER: "เจ้าของร้าน",
+  MANAGER: "ผู้จัดการ",
+  CASHIER: "แคชเชียร์",
+  KITCHEN_PREP: "พนักงานครัว",
+};
 
 function subscribeToSession(callback: () => void) {
   window.addEventListener("dailywell-session-change", callback);
@@ -230,7 +237,7 @@ export default function UsersPage() {
                     {user.email || user.user_code}
                   </p>
                 </td>
-                <td className="p-4">{user.role_code}</td>
+                <td className="p-4">{roleLabels[user.role_code] ?? "พนักงาน"}</td>
                 <td className="p-4">{user.branch_scope}</td>
                 <td className="p-4">{user.is_active ? "ใช้งาน" : "ปิดใช้งาน"}</td>
                 <td className="p-4 text-right">
@@ -342,7 +349,7 @@ export default function UsersPage() {
                     : ["OWNER", "MANAGER", "CASHIER", "KITCHEN_PREP"]
                 ).map((item) => (
                   <option key={item} value={item}>
-                    {item}
+                    {roleLabels[item] ?? "พนักงาน"}
                   </option>
                 ))}
               </select>
@@ -443,7 +450,7 @@ export default function UsersPage() {
             <div>
               <h2 className="text-lg font-bold">ตั้งรหัสผ่านและ PIN</h2>
               <p className="text-sm text-[var(--text-secondary)]">
-                {selected.full_name} · {selected.role_code}
+                {selected.full_name} · {roleLabels[selected.role_code] ?? "พนักงาน"}
               </p>
             </div>
             <label className="block text-sm font-semibold">

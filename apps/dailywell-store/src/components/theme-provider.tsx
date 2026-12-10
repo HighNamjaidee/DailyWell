@@ -3,7 +3,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { apiRequest, getSession, monitorSessionExpiry } from '@/lib/api';
-import { applyTheme, clearTheme, themeFromApi } from '@/lib/theme';
+import { applyCachedTheme, applyTheme, cacheTheme, clearTheme, themeFromApi } from '@/lib/theme';
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -15,16 +15,33 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     let requestId = 0;
     function loadTheme() {
       const currentRequest = ++requestId;
+      const session = getSession();
+      if (!session) {
+        clearTheme(document.documentElement);
+        return;
+      }
+      const root = document.documentElement;
+      if (!applyCachedTheme(root, session.user.shopCode) &&
+          root.dataset.themeShopCode &&
+          root.dataset.themeShopCode !== session.user.shopCode) {
+        clearTheme(root);
+      }
       if (pathname === '/backoffice/themes') return;
-      clearTheme(document.documentElement);
-      if (!getSession()) return;
       apiRequest<unknown>('/themes/active')
         .then((result) => {
           if (!active || currentRequest !== requestId) return;
           const theme = themeFromApi(result);
-          if (theme) applyTheme(document.documentElement, theme);
+          if (!theme) {
+            console.error('The active theme response is invalid');
+            return;
+          }
+          applyTheme(root, theme);
+          root.dataset.themeShopCode = session.user.shopCode;
+          cacheTheme(session.user.shopCode, theme);
         })
-        .catch(() => undefined);
+        .catch((error: unknown) => {
+          if (active && currentRequest === requestId) console.error('Unable to load the active theme', error);
+        });
     }
     const onExpired = () => router.replace('/login');
     window.addEventListener('dailywell-session-change', loadTheme);

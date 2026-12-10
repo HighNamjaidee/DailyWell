@@ -1,7 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
-import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service.js';
-import { decryptSecret } from '../common/secret-encryption.js';
 
 interface AuthContext {
   shopCode: string;
@@ -13,6 +11,29 @@ interface AuthContext {
 @Injectable()
 export class BranchesService {
   constructor(private readonly database: DatabaseService) {}
+
+  private async ensurePaymentSettingsSchema() {
+    await this.database.query(
+      `ALTER TABLE dailywell.branch_payment_accounts
+       ADD COLUMN IF NOT EXISTS account_last4 VARCHAR(4)`,
+    );
+    await this.database.query(
+      `CREATE TABLE IF NOT EXISTS dailywell.payment_transactions (
+         transaction_id BIGSERIAL PRIMARY KEY,
+         trans_ref VARCHAR(128) NOT NULL UNIQUE,
+         order_id BIGINT NOT NULL,
+         shop_code VARCHAR(40) NOT NULL,
+         branch_code VARCHAR(32) NOT NULL,
+         paid_amount NUMERIC(12,2) NOT NULL,
+         recipient_last4 VARCHAR(4),
+         recipient_name VARCHAR(180),
+         qr_data_hash VARCHAR(64),
+         provider_response JSONB,
+         status VARCHAR(20) NOT NULL DEFAULT 'VERIFIED',
+         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+       )`,
+    );
+  }
 
   async list(context: AuthContext) {
     const result = await this.database.query(
@@ -65,10 +86,12 @@ export class BranchesService {
 
   async getPaymentAccounts(context: AuthContext, branchCode: string) {
     this.assertBranchScope(context, branchCode);
+    await this.ensurePaymentSettingsSchema();
     const result = await this.database.query(
-      `SELECT account_id, account_rule_id, branch_code, branch_name,
+      `SELECT account_id, branch_code, branch_name,
               promptpay_type, promptpay_id, bank_name, bank_account_no,
-              bank_account_name, qr_payload_or_url, is_primary_account, status
+              bank_account_name, qr_payload_or_url, account_last4,
+              is_primary_account, status
        FROM dailywell.branch_payment_accounts
        WHERE shop_code = $1 AND branch_code = $2 AND is_deleted = FALSE
        ORDER BY is_primary_account DESC, account_id`,
@@ -79,6 +102,7 @@ export class BranchesService {
 
   async putPaymentAccounts(context: AuthContext, branchCode: string, accounts: unknown[]) {
     this.assertBranchScope(context, branchCode);
+    await this.ensurePaymentSettingsSchema();
     if (!Array.isArray(accounts) || accounts.length === 0) {
       throw new BadRequestException('accounts must be a non-empty array');
     }
@@ -102,14 +126,41 @@ export class BranchesService {
       const saved: Array<Record<string, unknown>> = [];
       for (const raw of accounts) {
         const account = raw as Record<string, unknown>;
-        const accountRuleId: string = String(account.account_rule_id ?? `PAY-${branchCode}-${saved.length + 1}`);
+        const promptpayType = String(account.promptpay_type ?? 'PHONE');
+        const storedPromptpayType = promptpayType === 'NATID' ? 'NATIONAL_ID' : promptpayType;
+        const promptpayId = String(account.promptpay_id ?? '').replace(/[^0-9]/g, '');
+        if (promptpayType === 'PHONE' && promptpayId && promptpayId.length !== 10) {
+          throw new BadRequestException('PHONE PromptPay ID must contain 10 digits');
+        }
+        if (['NATIONAL_ID', 'NATID'].includes(promptpayType) && promptpayId && promptpayId.length !== 13) {
+          throw new BadRequestException('NATID PromptPay ID must contain 13 digits');
+        }
+        const bankAccountNo = String(account.bank_account_no ?? '').replace(/[^0-9]/g, '');
+        const accountLast4 = bankAccountNo.length >= 4 ? bankAccountNo.slice(-4) : '';
+        const accountId = account.account_id === undefined || account.account_id === null || account.account_id === ''
+          ? null
+          : String(account.account_id);
+        if (accountId !== null && !/^[1-9][0-9]*$/.test(accountId)) {
+          throw new BadRequestException('Invalid account_id');
+        }
+        const columns = [
+          ...(accountId === null ? [] : ['account_id']),
+          'shop_code', 'branch_code', 'branch_name', 'promptpay_type',
+          'promptpay_id', 'bank_name', 'bank_account_no', 'bank_account_name',
+          'qr_payload_or_url', 'account_last4', 'is_primary_account', 'status',
+        ];
+        const values = [
+          context.shopCode, branchCode, account.branch_name ?? null, storedPromptpayType,
+          promptpayId || null, account.bank_name ?? null, account.bank_account_no ?? null,
+          account.bank_account_name ?? null, account.qr_payload_or_url ?? null,
+          accountLast4 || null, account.is_primary_account ?? false, account.status ?? 'ACTIVE',
+        ];
+        const insertValues = accountId === null ? values : [accountId, ...values];
+        const placeholders = columns.map((_, index) => `$${index + 1}`).join(',');
         const result: { rows: Array<Record<string, unknown>> } = await client.query(
-          `INSERT INTO dailywell.branch_payment_accounts
-           (account_rule_id, shop_code, branch_code, branch_name, promptpay_type,
-            promptpay_id, bank_name, bank_account_no, bank_account_name,
-            qr_payload_or_url, is_primary_account, status)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-           ON CONFLICT (account_rule_id) DO UPDATE SET
+          `INSERT INTO dailywell.branch_payment_accounts (${columns.join(', ')})
+           VALUES (${placeholders})
+           ON CONFLICT (account_id) DO UPDATE SET
              branch_name = EXCLUDED.branch_name,
              promptpay_type = EXCLUDED.promptpay_type,
              promptpay_id = EXCLUDED.promptpay_id,
@@ -117,6 +168,7 @@ export class BranchesService {
              bank_account_no = EXCLUDED.bank_account_no,
              bank_account_name = EXCLUDED.bank_account_name,
              qr_payload_or_url = EXCLUDED.qr_payload_or_url,
+             account_last4 = EXCLUDED.account_last4,
              is_primary_account = EXCLUDED.is_primary_account,
              status = EXCLUDED.status,
              is_deleted = FALSE,
@@ -125,109 +177,26 @@ export class BranchesService {
              updated_at = NOW()
            WHERE dailywell.branch_payment_accounts.shop_code=EXCLUDED.shop_code
              AND dailywell.branch_payment_accounts.branch_code=EXCLUDED.branch_code
-           RETURNING account_id, account_rule_id, branch_code, branch_name,
+           RETURNING account_id, branch_code, branch_name,
                      promptpay_type, promptpay_id, bank_name, bank_account_no,
-                     bank_account_name, qr_payload_or_url, is_primary_account, status`,
-          [
-            accountRuleId, context.shopCode, branchCode,
-            account.branch_name ?? null, account.promptpay_type ?? 'PHONE',
-            account.promptpay_id ?? null, account.bank_name ?? null,
-            account.bank_account_no ?? null, account.bank_account_name ?? null,
-            account.qr_payload_or_url ?? null, account.is_primary_account ?? false,
-            account.status ?? 'ACTIVE',
-          ],
+                     bank_account_name, qr_payload_or_url, account_last4,
+                     is_primary_account, status`,
+          insertValues,
         );
-        if (!result.rows.length) throw new BadRequestException('Payment account code is already in use');
+        if (!result.rows.length) throw new BadRequestException('Payment account is already in use');
         saved.push(result.rows[0]);
       }
 
-      await this.audit(context, 'PUT_PAYMENT_ACCOUNTS', 'branch_payment_accounts', branchCode, { count: saved.length });
+      await client.query(
+        `INSERT INTO dailywell.audit_logs
+         (shop_code, branch_code, actor_role_code, action_type, target_table, target_id, after_data)
+         VALUES ($1, NULL, $2, 'PUT_PAYMENT_ACCOUNTS', 'branch_payment_accounts', $3, $4::jsonb)`,
+        [context.shopCode, context.role, branchCode, JSON.stringify({ count: saved.length })],
+      );
       return saved;
     });
   }
 
-  async uploadQr(
-    context: AuthContext,
-    branchCode: string,
-    file: { buffer: Buffer; originalname: string; mimetype: string },
-  ) {
-    this.assertBranchScope(context, branchCode);
-    if (!file?.buffer?.length) throw new BadRequestException('QR file is required');
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype)) {
-      throw new BadRequestException('QR file must be PNG, JPG, or WEBP');
-    }
-    if (file.buffer.length > 5 * 1024 * 1024) throw new BadRequestException('QR file must be 5 MB or smaller');
-
-    const tenant = await this.database.query(
-      `SELECT cloudinary_folder, cloudinary_cloud_name, cloudinary_api_key,
-              cloudinary_api_secret_encrypted
-       FROM dailywell.tenants WHERE shop_code=$1 AND is_deleted=FALSE`,
-      [context.shopCode],
-    );
-    if (!tenant.rows.length) throw new BadRequestException('Shop not found');
-    const cloudName = String(tenant.rows[0].cloudinary_cloud_name ?? '').trim();
-    const apiKey = String(tenant.rows[0].cloudinary_api_key ?? '').trim();
-    const encryptedSecret = String(tenant.rows[0].cloudinary_api_secret_encrypted ?? '');
-    if (!cloudName || !apiKey || !encryptedSecret) {
-      throw new BadRequestException('Cloudinary credentials are not configured for this shop');
-    }
-    let apiSecret: string;
-    try {
-      apiSecret = decryptSecret(encryptedSecret);
-    } catch {
-      throw new BadRequestException('Cloudinary credentials cannot be decrypted; check the API encryption key');
-    }
-    const folder = String(tenant.rows[0].cloudinary_folder ?? '').trim() || `dailywell/${context.shopCode}`;
-    if (!/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(folder)) {
-      throw new BadRequestException('Cloudinary folder must contain only letters, numbers, underscores, and hyphens');
-    }
-
-    const timestamp = Math.floor(Date.now() / 1000);
-    const publicId = `qr-${randomUUID()}`;
-    const signature = createHash('sha1')
-      .update(`folder=${folder}&public_id=${publicId}&timestamp=${timestamp}${apiSecret}`)
-      .digest('hex');
-    const boundary = `dailywell-${randomUUID()}`;
-    const fields = { api_key: apiKey, folder, public_id: publicId, timestamp: String(timestamp), signature };
-    const formFields = Object.entries(fields).map(([name, value]) =>
-      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`),
-    );
-    const body = Buffer.concat([
-      ...formFields,
-      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${publicId}"\r\nContent-Type: ${file.mimetype}\r\n\r\n`),
-      file.buffer,
-      Buffer.from(`\r\n--${boundary}--\r\n`),
-    ]);
-
-    const upload = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`, {
-      method: 'POST',
-      headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
-      body,
-    });
-    const uploaded = await upload.json().catch(() => null) as {
-      public_id?: string;
-      secure_url?: string;
-      error?: { message?: string };
-    } | null;
-    if (!upload.ok || !uploaded?.secure_url || !uploaded.public_id) {
-      throw new BadRequestException(uploaded?.error?.message ?? 'Cloudinary QR upload failed');
-    }
-
-    const updated = await this.database.query(
-      `UPDATE dailywell.branch_payment_accounts
-       SET qr_payload_or_url=$1, updated_at=NOW()
-       WHERE shop_code=$2 AND branch_code=$3 AND is_deleted=FALSE
-       RETURNING account_id, qr_payload_or_url`,
-      [uploaded.secure_url, context.shopCode, branchCode],
-    );
-    if (!updated.rows.length) throw new BadRequestException('Save a payment account for this branch before uploading its QR');
-
-    await this.audit(context, 'UPLOAD_QR_PAYLOAD', 'branch_payment_accounts', branchCode, {
-      cloudinary_public_id: uploaded.public_id,
-      qr_url: uploaded.secure_url,
-    });
-    return { qr_payload_or_url: uploaded.secure_url, cloudinary_public_id: uploaded.public_id };
-  }
 
   private assertBranchScope(context: AuthContext, branchCode: string) {
     const scope = context.branchScope ?? context.branchCode;

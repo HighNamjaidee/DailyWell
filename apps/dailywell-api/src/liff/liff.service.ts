@@ -1,5 +1,4 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service.js';
 import type { LineIdentity } from './line-identity.service.js';
 import { PromosService } from '../promos/promos.service.js';
@@ -10,7 +9,7 @@ interface LiffContext { shopCode: string; branchCode?: string }
 const cartPreviewSchema = z.object({
   shop_code: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/),
   branch_code: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).refine((value) => value !== 'ALL'),
-  items: z.array(z.object({ menu_code: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/), qty: z.number().int().min(1).max(99) })).min(1).max(50),
+  items: z.array(z.object({ menu_id: z.string().regex(/^[1-9][0-9]*$/), qty: z.number().int().min(1).max(99) })).min(1).max(50),
 });
 
 @Injectable()
@@ -21,27 +20,27 @@ export class LiffService {
     const parsed = cartPreviewSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException('Invalid cart');
     const { shop_code: shopCode, branch_code: branchCode, items } = parsed.data;
-    if (new Set(items.map((item) => item.menu_code)).size !== items.length) throw new BadRequestException('Duplicate menu item');
+    if (new Set(items.map((item) => item.menu_id)).size !== items.length) throw new BadRequestException('Duplicate menu item');
     const menus = await this.database.query(
-      `SELECT menu_code, menu_name, category, serving_unit, pos_price_thb
-       FROM dailywell.menu_items WHERE shop_code=$1 AND menu_code=ANY($2::text[])
+      `SELECT menu_id, menu_name, category, serving_unit, pos_price_thb
+       FROM dailywell.menu_items WHERE shop_code=$1 AND menu_id=ANY($2::bigint[])
          AND is_active=TRUE AND is_deleted=FALSE`,
-      [shopCode, items.map((item) => item.menu_code)],
+      [shopCode, items.map((item) => item.menu_id)],
     );
-    const byCode = new Map(menus.rows.map((menu) => [menu.menu_code, menu]));
-    if (byCode.size !== items.length) throw new BadRequestException('Menu not found');
+    const byId = new Map(menus.rows.map((menu) => [String(menu.menu_id), menu]));
+    if (byId.size !== items.length) throw new BadRequestException('Menu not found');
     const cart = items.map((item) => ({
-      menuCode: item.menu_code, quantity: item.qty, unitPrice: Number(byCode.get(item.menu_code)!.pos_price_thb),
+      menuId: item.menu_id, quantity: item.qty, unitPrice: Number(byId.get(item.menu_id)!.pos_price_thb),
     }));
     const result = await this.promos.evaluate({ userCode: 'LIFF', shopCode, branchCode, role: 'CUSTOMER' }, { branch_code: branchCode, cart });
     return {
       items: items.map((item) => {
-        const menu = byCode.get(item.menu_code)!;
-        return { menu_code: item.menu_code, menu_name: menu.menu_name, category: menu.category,
+        const menu = byId.get(item.menu_id)!;
+        return { menu_id: item.menu_id, menu_name: menu.menu_name, category: menu.category,
           serving_unit: menu.serving_unit, unit_price_thb: Number(menu.pos_price_thb), qty: item.qty };
       }),
       subtotal: result.subtotal, discount: result.discount, net_total: result.netTotal,
-      promotions: result.promotions.map((promo) => ({ name: promo.promoName, discount: promo.discount, free_lines: promo.freeLines.map((line) => ({ menu_code: line.menuCode, quantity: line.quantity })) })),
+      promotions: result.promotions.map((promo) => ({ name: promo.promoName, discount: promo.discount, free_lines: promo.freeLines.map((line) => ({ menu_id: line.menuId, quantity: line.quantity })) })),
     };
   }
 
@@ -50,7 +49,7 @@ export class LiffService {
     if (!lineUserId) throw new BadRequestException('line_user_id is required');
 
     const member = await this.database.query(
-      `SELECT member_id, member_code, shop_code, full_name, phone,
+      `SELECT member_id, shop_code, full_name, phone,
               line_user_id, tier_code, points_balance, total_spend_thb
        FROM dailywell.members
        WHERE shop_code=$1 AND line_user_id=$2 AND is_deleted=FALSE
@@ -82,7 +81,7 @@ export class LiffService {
       );
       if (!shop.rows.length) throw new BadRequestException('Shop not found');
       const existing = await client.query(
-        `SELECT member_id, member_code, shop_code, full_name, phone,
+        `SELECT member_id, shop_code, full_name, phone,
               line_user_id, tier_code, points_balance, total_spend_thb
        FROM dailywell.members
        WHERE shop_code=$1 AND (regexp_replace(phone, '[^0-9]', '', 'g')=$2 OR line_user_id=$3) AND is_deleted=FALSE
@@ -95,13 +94,12 @@ export class LiffService {
 
       const created = await client.query(
         `INSERT INTO dailywell.members
-       (member_code, shop_code, full_name, phone, line_user_id, tier_code,
+       (shop_code, full_name, phone, line_user_id, tier_code,
         points_balance, total_spend_thb)
-       VALUES ($1,$2,$3,$4,$5,'MEMBER',0,0)
-       RETURNING member_id, member_code, shop_code, full_name, phone,
+       VALUES ($1,$2,$3,$4,'MEMBER',0,0)
+       RETURNING member_id, shop_code, full_name, phone,
                  line_user_id, tier_code, points_balance, total_spend_thb`,
         [
-          `MB-${randomUUID().replaceAll('-', '')}`,
           shopCode,
           (fullName || 'LINE Customer').slice(0, 150),
           normalizedPhone,
@@ -112,27 +110,27 @@ export class LiffService {
     });
   }
 
-  async me(context: LiffContext, memberCode: string) {
+  async me(context: LiffContext, memberId: string) {
     const member = await this.database.query(
-      `SELECT member_id, member_code, shop_code, full_name, phone,
+      `SELECT member_id, shop_code, full_name, phone,
               line_user_id, tier_code, points_balance, total_spend_thb
        FROM dailywell.members
-       WHERE shop_code=$1 AND member_code=$2 AND is_deleted=FALSE`,
-      [context.shopCode, memberCode],
+       WHERE shop_code=$1 AND member_id=$2 AND is_deleted=FALSE`,
+      [context.shopCode, memberId],
     );
     if (!member.rows.length) throw new BadRequestException('Member not found');
 
     const packages = await this.database.query(
-      `SELECT mp.member_pkg_id, mp.package_code, pm.package_name,
+      `SELECT mp.member_pkg_id, mp.package_id, pm.package_name,
               mp.remaining_credits, mp.expires_at, mp.status,
               pm.discount_value_thb, pm.cross_branch_valid,
               (mp.status='ACTIVE' AND mp.remaining_credits > 0 AND
                (mp.expires_at IS NULL OR mp.expires_at > NOW()) AND pm.cross_branch_valid) AS can_redeem
        FROM dailywell.member_packages mp
-      JOIN dailywell.packages_master pm ON pm.package_code=mp.package_code AND pm.shop_code=mp.shop_code
-      WHERE mp.shop_code=$1 AND mp.member_code=$2 AND mp.is_deleted=FALSE AND pm.is_deleted=FALSE
+      JOIN dailywell.packages_master pm ON pm.package_id=mp.package_id AND pm.shop_code=mp.shop_code
+      WHERE mp.shop_code=$1 AND mp.member_id=$2 AND mp.is_deleted=FALSE AND pm.is_deleted=FALSE
        ORDER BY mp.expires_at ASC NULLS LAST`,
-      [context.shopCode, memberCode],
+      [context.shopCode, memberId],
     );
 
     return { member: member.rows[0], packages: packages.rows };
@@ -140,10 +138,11 @@ export class LiffService {
 
   async redeemCoupon(
     context: LiffContext,
-    memberCode: string,
-    packageCode: string,
+    memberId: string,
+    packageId: string,
   ) {
-    if (!packageCode) throw new BadRequestException('package_code is required');
+    if (!/^[1-9][0-9]*$/.test(packageId)) throw new BadRequestException('Valid package_id is required');
+    if (!/^[1-9][0-9]*$/.test(memberId)) throw new BadRequestException('Invalid member_id');
     if (!context.branchCode || context.branchCode === 'ALL')
       throw new BadRequestException('Select a branch');
 
@@ -158,14 +157,14 @@ export class LiffService {
         `SELECT mp.member_pkg_id, mp.remaining_credits, mp.expires_at, mp.status,
                 pm.cross_branch_valid
          FROM dailywell.member_packages mp
-         JOIN dailywell.packages_master pm ON pm.package_code=mp.package_code AND pm.shop_code=mp.shop_code
-         WHERE mp.shop_code=$1 AND mp.member_code=$2 AND mp.package_code=$3
+         JOIN dailywell.packages_master pm ON pm.package_id=mp.package_id AND pm.shop_code=mp.shop_code
+         WHERE mp.shop_code=$1 AND mp.member_id=$2 AND mp.package_id=$3
            AND mp.is_deleted=FALSE AND pm.is_deleted=FALSE AND mp.status='ACTIVE'
            AND mp.remaining_credits > 0 AND (mp.expires_at IS NULL OR mp.expires_at > NOW())
          ORDER BY mp.expires_at ASC NULLS LAST, mp.member_pkg_id ASC
          LIMIT 1
          FOR UPDATE`,
-        [context.shopCode, memberCode, packageCode],
+        [context.shopCode, memberId, packageId],
       );
       if (!pkg.rows.length)
         throw new BadRequestException('Coupon or package not found');
@@ -204,8 +203,8 @@ export class LiffService {
 
       return {
         redeemed: true,
-        memberCode,
-        packageCode,
+        memberId,
+        packageId,
         branchCode: context.branchCode,
       };
     });
@@ -232,11 +231,11 @@ export class LiffService {
         );
 
     const menus = await this.database.query(
-      `SELECT menu_code, menu_name, category, container_type, serving_unit,
+      `SELECT menu_id, menu_name, category, container_type, serving_unit,
               pos_price_thb, delivery_price_thb, image_url, is_active
        FROM dailywell.menu_items
        WHERE shop_code=$1 AND is_active=TRUE AND is_deleted=FALSE
-       ORDER BY category, menu_code`,
+       ORDER BY category, menu_id`,
       [shopCode],
     );
 

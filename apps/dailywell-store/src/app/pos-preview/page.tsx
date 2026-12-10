@@ -3,10 +3,13 @@
 import { useEffect, useState } from 'react';
 import { CreditCard, Leaf, ShoppingBasket, Sparkles } from 'lucide-react';
 import Image from 'next/image';
+import generatePayload from 'promptpay-qr';
+import QRCode from 'qrcode';
 import { POS_PREVIEW_CHANNEL, POS_PREVIEW_STORAGE_KEY, readPosPreview, type PosPreviewState } from '@/lib/pos-preview';
 
 export default function PosPreviewPage() {
   const [state, setState] = useState<PosPreviewState | null>(null);
+  const [dynamicQr, setDynamicQr] = useState('');
 
   useEffect(() => {
     setState(readPosPreview());
@@ -23,8 +26,23 @@ export default function PosPreviewPage() {
   }, []);
 
   const account = state?.paymentAccounts.find((item) => item.qr_payload_or_url || item.promptpay_id || item.bank_account_no);
-  const qrImage = account?.qr_payload_or_url;
-  const confirmed = Boolean(state?.reviewCode);
+  const qrImage = dynamicQr || account?.qr_payload_or_url;
+  const confirmed = state?.reviewConfirmed ?? false;
+
+  useEffect(() => {
+    let active = true;
+    const promptpayId = account?.promptpay_id?.replace(/[^0-9]/g, '');
+    const amount = state?.netTotal ?? 0;
+    if (!promptpayId || amount <= 0) {
+      setDynamicQr('');
+      return;
+    }
+    const payload = generatePayload(promptpayId, { amount });
+    QRCode.toDataURL(payload, { width: 208, margin: 1 })
+      .then((value) => { if (active) setDynamicQr(value); })
+      .catch(() => { if (active) setDynamicQr(''); });
+    return () => { active = false; };
+  }, [account?.promptpay_id, state?.netTotal]);
 
   return (
     <main className="fixed inset-0 overflow-hidden bg-[var(--bg-app)] p-3 text-[var(--text-primary)] sm:p-5">
@@ -47,7 +65,7 @@ export default function PosPreviewPage() {
               {!state?.cartLines.length ? (
                 <div className="grid h-full place-items-center text-sm text-[var(--text-secondary)]">ยังไม่มีรายการในตะกร้า</div>
               ) : state.cartLines.map((item) => (
-                <article key={item.menu_code} className="dw-card dw-cut-rule flex items-center justify-between gap-3 p-3">
+                <article key={item.menu_id} className="dw-card dw-cut-rule flex items-center justify-between gap-3 p-3">
                   <div className="flex min-w-0 items-center gap-3">
                     {item.image_url ? <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-[var(--bg-subtle)]"><Image src={item.image_url} alt={item.menu_name} fill unoptimized sizes="56px" className="object-cover" /></div> : <div className="h-14 w-14 shrink-0 rounded-xl bg-[var(--bg-subtle)]" />}
                     <div className="min-w-0"><p className="font-bold">{item.menu_name}</p><p className="text-xs text-[var(--text-secondary)]">{item.category} · จำนวน {item.qty}</p></div>
@@ -84,7 +102,7 @@ export default function PosPreviewPage() {
                 {state?.promotions.length ? <div className="mt-3 flex flex-wrap gap-2">{state.promotions.map((promo) => <span key={promo} className="dw-cut-tag px-3 py-1 text-xs font-bold">{promo}</span>)}</div> : null}
                 <div className="mt-3 grid min-h-0 flex-1 gap-3 sm:grid-cols-2">
                   {state?.recommendedMenus.length ? state.recommendedMenus.map((item) => (
-                    <article key={item.menu_code} className="dw-card overflow-hidden">
+                    <article key={item.menu_id} className="dw-card overflow-hidden">
                       {item.image_url ? <div className="relative h-36"><Image src={item.image_url} alt={item.menu_name} fill unoptimized sizes="300px" className="object-cover" /></div> : <div className="h-36 bg-[var(--bg-subtle)]" />}
                       <div className="p-3"><p className="text-xs text-[var(--text-secondary)]">{item.category}</p><div className="mt-1 flex justify-between gap-2"><strong>{item.menu_name}</strong><strong>฿{Number(item.pos_price_thb).toLocaleString('th-TH')}</strong></div></div>
                     </article>

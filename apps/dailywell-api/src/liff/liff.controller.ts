@@ -23,7 +23,7 @@ export class LiffController {
   @Get('me')
   @UseGuards(LiffMemberGuard)
   me(@Req() request: any) {
-    return this.liff.me({ shopCode: request.liffMember.shopCode }, request.liffMember.memberCode);
+    return this.liff.me({ shopCode: request.liffMember.shopCode }, request.liffMember.memberId);
   }
 
   @Post('register')
@@ -45,7 +45,7 @@ export class LiffController {
   @Post('link/approve')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('OWNER', 'MANAGER', 'SUPER_ADMIN')
-  approveLink(@Req() request: any, @Body() body: { member_code?: unknown; link_token?: unknown; identity_confirmed?: unknown }) {
+  approveLink(@Req() request: any, @Body() body: { member_id?: unknown; link_token?: unknown; identity_confirmed?: unknown }) {
     return this.links.approveLink(request.user, body);
   }
 
@@ -54,12 +54,12 @@ export class LiffController {
   redeemCoupon(
     @Req() request: any,
     @Query('branch_code') branchCode: string,
-    @Body() body: { member_code: string; package_code: string },
+    @Body() body: { package_id: string },
   ) {
     return this.liff.redeemCoupon(
       { shopCode: request.liffMember.shopCode, branchCode },
-      request.liffMember.memberCode,
-      body?.package_code ?? '',
+      request.liffMember.memberId,
+      body?.package_id ?? '',
     );
   }
 

@@ -11,9 +11,9 @@ vi.mock('@/lib/liff', () => ({
   closeMiniApp: vi.fn(),
 }));
 
-const member = { member_code: 'MEMBER-A', full_name: 'Customer', points_balance: 10 };
+const member = { member_id: '1', full_name: 'Customer', points_balance: 10 };
 const storefront = { menus: [], branches: [{ branch_name: 'Test Branch' }], paymentAccounts: [] };
-const wallet = { member, packages: [{ member_pkg_id: 1, package_code: 'PACKAGE', remaining_credits: 1, status: 'ACTIVE', can_redeem: true }] };
+const wallet = { member, packages: [{ member_pkg_id: 1, package_id: '2', package_name: 'Package', remaining_credits: 1, status: 'ACTIVE', can_redeem: true }] };
 
 function response(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -35,7 +35,7 @@ describe('LIFF member authentication', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<Home />);
-    await screen.findByText('MEMBER-A');
+    await screen.findByText('10 แต้ม');
     const auth = fetchMock.mock.calls.find(([url]) => url.includes('/liff/auth'))!;
     expect(JSON.parse(String(auth[1]?.body))).toEqual({ id_token: 'verified-id-token' });
     const me = fetchMock.mock.calls.find(([url]) => url.includes('/liff/me'))!;
@@ -45,7 +45,7 @@ describe('LIFF member authentication', () => {
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.includes('/coupons/redeem'))).toBe(true));
     const redeem = fetchMock.mock.calls.find(([url]) => url.includes('/coupons/redeem'))!;
     expect((redeem[1]?.headers as Record<string, string>).Authorization).toBe('Bearer verified-id-token');
-    expect(JSON.parse(String(redeem[1]?.body))).toEqual({ package_code: 'PACKAGE' });
+    expect(JSON.parse(String(redeem[1]?.body))).toEqual({ package_id: '2' });
   });
 
   it('registers with the verified LINE token without SMS or a client-supplied LINE user ID', async () => {
@@ -63,7 +63,7 @@ describe('LIFF member authentication', () => {
     await waitFor(() => expect((screen.getByRole('button', { name: 'สมัครสมาชิก' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.change(screen.getByPlaceholderText('082xxxxxxx'), { target: { value: '0821234567' } });
     fireEvent.click(screen.getByRole('button', { name: 'สมัครสมาชิก' }));
-    await screen.findByText('MEMBER-A');
+    await screen.findByText('10 แต้ม');
     const registration = fetchMock.mock.calls.find(([url]) => url.includes('/liff/register'))!;
     const body = JSON.parse(String(registration[1]?.body));
     expect(body.id_token).toBe('verified-id-token');
@@ -133,8 +133,8 @@ describe('LIFF member authentication', () => {
 
   it('reviews a cart with server-calculated promotions and copies its summary', async () => {
     const menus = [
-      { menu_code: 'M1', menu_name: 'Salad', category: 'FOOD', serving_unit: 'box', pos_price_thb: 65 },
-      { menu_code: 'M2', menu_name: 'Dressing', category: 'FOOD', serving_unit: 'bottle', pos_price_thb: 59 },
+      { menu_id: 'M1', menu_name: 'Salad', category: 'FOOD', serving_unit: 'box', pos_price_thb: 65 },
+      { menu_id: 'M2', menu_name: 'Dressing', category: 'FOOD', serving_unit: 'bottle', pos_price_thb: 59 },
     ];
     const copy = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } });
@@ -142,8 +142,8 @@ describe('LIFF member authentication', () => {
       if (url.includes('/storefront')) return response({ ...storefront, menus });
       if (url.includes('/liff/auth')) return response(null);
       if (url.includes('/cart/preview')) {
-        const items = JSON.parse(String(options?.body)).items as Array<{ menu_code: string; qty: number }>;
-        const subtotal = items.reduce((sum, item) => sum + (item.menu_code === 'M1' ? 65 : 59) * item.qty, 0);
+        const items = JSON.parse(String(options?.body)).items as Array<{ menu_id: string; qty: number }>;
+        const subtotal = items.reduce((sum, item) => sum + (item.menu_id === 'M1' ? 65 : 59) * item.qty, 0);
         const discount = items.length === 2 ? 15 : 0;
         return response({ subtotal, discount, net_total: subtotal - discount, promotions: discount ? [{ name: 'Pair', discount, free_lines: [] }] : [] });
       }
@@ -160,14 +160,15 @@ describe('LIFF member authentication', () => {
     fireEvent.change(within(dialog).getByLabelText('หมายเหตุ Salad'), { target: { value: 'No onion' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'คัดลอกสรุปรายการ' }));
     await waitFor(() => expect(copy).toHaveBeenCalledOnce());
-    expect(copy.mock.calls[0][0]).toContain('Salad (M1) × 1 - No onion');
+    expect(copy.mock.calls[0][0]).toContain('Salad × 1 - No onion');
+    expect(copy.mock.calls[0][0]).not.toContain('M1');
     expect(copy.mock.calls[0][0]).toContain('ยอดประมาณ ฿109.00');
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('does not present an estimated total when cart preview fails', async () => {
-    const menus = [{ menu_code: 'M1', menu_name: 'Salad', category: 'FOOD', serving_unit: 'box', pos_price_thb: 65 }];
+    const menus = [{ menu_id: 'M1', menu_name: 'Salad', category: 'FOOD', serving_unit: 'box', pos_price_thb: 65 }];
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url.includes('/storefront')) return response({ ...storefront, menus });
       if (url.includes('/liff/auth')) return response(null);

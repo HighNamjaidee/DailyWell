@@ -1,7 +1,7 @@
 export type PosPreviewState = {
   branchCode: string;
   cartLines: Array<{
-    menu_code: string;
+    menu_id: string;
     menu_name: string;
     pos_price_thb: number;
     category: string;
@@ -13,7 +13,7 @@ export type PosPreviewState = {
   netTotal: number;
   customerName: string;
   paymentMethod: 'CASH' | 'PROMPTPAY_TRANSFER';
-  reviewCode: string | null;
+  reviewConfirmed: boolean;
   paymentAccounts: Array<{
     bank_name?: string;
     bank_account_no?: string;
@@ -23,7 +23,7 @@ export type PosPreviewState = {
   }>;
   promotions: string[];
   recommendedMenus: Array<{
-    menu_code: string;
+    menu_id: string;
     menu_name: string;
     pos_price_thb: number;
     category: string;

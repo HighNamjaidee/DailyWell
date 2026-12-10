@@ -19,7 +19,7 @@ export const envSchema = z.object({
   JWT_REFRESH_TTL: z.string().default('30d'),
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
-  CLOUDINARY_CREDENTIALS_ENCRYPTION_KEY: z.string().min(32).optional(),
+  SLIP_API_KEY_ENCRYPTION_KEY: z.string().min(32).optional(),
   LINE_LOGIN_CHANNEL_ID: z.string().trim().regex(/^\d*$/, 'LINE Login channel ID must contain only digits').optional(),
 });
 

@@ -1,5 +1,4 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service.js';
 
 interface AuthContext { userCode: string; shopCode: string; role: string; branchCode: string }
@@ -11,7 +10,7 @@ export class LoyaltyService {
   async lookup(context: AuthContext, phone: string) {
     if (!phone) throw new BadRequestException('phone is required');
     const result = await this.database.query(
-      `SELECT member_id, member_code, shop_code, full_name, phone, line_user_id,
+      `SELECT member_id, shop_code, full_name, phone, line_user_id,
               tier_code, points_balance, total_spend_thb
        FROM dailywell.members
        WHERE shop_code=$1 AND phone=$2 AND is_deleted=FALSE
@@ -27,30 +26,26 @@ export class LoyaltyService {
 
     const result = await this.database.query(
       `INSERT INTO dailywell.members
-       (member_code, shop_code, full_name, phone, line_user_id, tier_code,
+       (shop_code, full_name, phone, line_user_id, tier_code,
         points_balance, total_spend_thb)
-       VALUES ($1,$2,$3,$4,NULL,$5,0,0)
-       ON CONFLICT (member_code) DO NOTHING
+       VALUES ($1,$2,$3,NULL,$4,0,0)
        RETURNING *`,
-      [
-        body.member_code ?? `MB-${randomUUID().replaceAll('-', '')}`, context.shopCode, body.full_name,
-        body.phone, body.tier_code ?? 'MEMBER',
-      ],
+      [context.shopCode, body.full_name, body.phone, body.tier_code ?? 'MEMBER'],
     );
-    if (!result.rows.length) throw new BadRequestException('Member code is already in use');
-    await this.audit(context, 'CREATE_MEMBER', 'members', String(result.rows[0].member_code), body);
+    await this.audit(context, 'CREATE_MEMBER', 'members', String(result.rows[0].member_id), body);
     return result.rows[0];
   }
 
-  async redeemPoints(context: AuthContext, memberCode: string, points: number, referenceCode?: string) {
+  async redeemPoints(context: AuthContext, memberId: string, points: number, referenceCode?: string) {
     if (!Number.isInteger(points) || points <= 0) throw new BadRequestException('points must be a positive integer');
+    if (!/^[1-9][0-9]*$/.test(memberId)) throw new BadRequestException('Invalid member_id');
 
     return this.database.transaction(async (client) => {
       const member = await client.query(
-        `SELECT member_code, points_balance FROM dailywell.members
-         WHERE shop_code=$1 AND member_code=$2 AND is_deleted=FALSE
+        `SELECT member_id, points_balance FROM dailywell.members
+         WHERE shop_code=$1 AND member_id=$2 AND is_deleted=FALSE
          FOR UPDATE`,
-        [context.shopCode, memberCode],
+        [context.shopCode, memberId],
       );
       if (!member.rows.length) throw new BadRequestException('Member not found');
 
@@ -60,19 +55,19 @@ export class LoyaltyService {
       await client.query(
         `UPDATE dailywell.members
          SET points_balance=points_balance-$1, updated_at=NOW()
-         WHERE shop_code=$2 AND member_code=$3`,
-        [points, context.shopCode, memberCode],
+         WHERE shop_code=$2 AND member_id=$3`,
+        [points, context.shopCode, memberId],
       );
       await client.query(
         `INSERT INTO dailywell.point_ledger
-         (shop_code, branch_code, member_code, entry_type, points_delta,
+         (shop_code, branch_code, member_id, entry_type, points_delta,
           promo_cost_thb, reference_code, note)
          VALUES ($1,$2,$3,'REDEEM',$4,0,$5,$6)`,
         [context.shopCode, context.branchCode === 'ALL' ? null : context.branchCode,
-          memberCode, -points, referenceCode ?? null, 'Point redemption'],
+          memberId, -points, referenceCode ?? null, 'Point redemption'],
       );
-      await this.audit(context, 'REDEEM_MEMBER_POINTS', 'point_ledger', memberCode, { points, referenceCode });
-      return { memberCode, pointsRedeemed: points, pointsBalance: balance - points };
+      await this.audit(context, 'REDEEM_MEMBER_POINTS', 'point_ledger', memberId, { points, referenceCode });
+      return { memberId, pointsRedeemed: points, pointsBalance: balance - points };
     });
   }
 
@@ -80,29 +75,30 @@ export class LoyaltyService {
     const result = await this.database.query(
       `SELECT * FROM dailywell.packages_master
        WHERE shop_code=$1 AND is_deleted=FALSE
-       ORDER BY package_code`,
+       ORDER BY package_id`,
       [context.shopCode],
     );
     return result.rows;
   }
 
-  async assignPackage(context: AuthContext, memberCode: string, body: Record<string, unknown>) {
-    const packageCode = String(body.package_code ?? '');
-    if (!packageCode) throw new BadRequestException('package_code is required');
+  async assignPackage(context: AuthContext, memberId: string, body: Record<string, unknown>) {
+    const packageId = String(body.package_id ?? '');
+    if (!/^[1-9][0-9]*$/.test(memberId)) throw new BadRequestException('Invalid member_id');
+    if (!/^[1-9][0-9]*$/.test(packageId)) throw new BadRequestException('Valid package_id is required');
 
     return this.database.transaction(async (client) => {
       const member = await client.query(
-        `SELECT member_code FROM dailywell.members
-         WHERE shop_code=$1 AND member_code=$2 AND is_deleted=FALSE`,
-        [context.shopCode, memberCode],
+        `SELECT member_id FROM dailywell.members
+         WHERE shop_code=$1 AND member_id=$2 AND is_deleted=FALSE`,
+        [context.shopCode, memberId],
       );
       if (!member.rows.length) throw new BadRequestException('Member not found');
 
       const pkg = await client.query(
-        `SELECT package_code, total_credits, valid_days
+        `SELECT package_id, total_credits, valid_days
          FROM dailywell.packages_master
-         WHERE shop_code=$1 AND package_code=$2 AND is_deleted=FALSE`,
-        [context.shopCode, packageCode],
+         WHERE shop_code=$1 AND package_id=$2 AND is_deleted=FALSE`,
+        [context.shopCode, packageId],
       );
       if (!pkg.rows.length) throw new BadRequestException('Package not found');
 
@@ -110,30 +106,31 @@ export class LoyaltyService {
       const validDays = Number(pkg.rows[0].valid_days);
       const result: { rows: Array<Record<string, unknown>> } = await client.query(
         `INSERT INTO dailywell.member_packages
-         (shop_code, member_code, package_code, remaining_credits, expires_at, status)
+         (shop_code, member_id, package_id, remaining_credits, expires_at, status)
          VALUES ($1,$2,$3,$4,NOW()+($5::int * INTERVAL '1 day'),'ACTIVE')
          RETURNING *`,
-        [context.shopCode, memberCode, packageCode, credits, validDays],
+        [context.shopCode, memberId, packageId, credits, validDays],
       );
-      await this.audit(context, 'ASSIGN_MEMBER_PACKAGE', 'member_packages', String(result.rows[0].member_pkg_id), { packageCode, credits });
+      await this.audit(context, 'ASSIGN_MEMBER_PACKAGE', 'member_packages', String(result.rows[0].member_pkg_id), { packageId, credits });
       return result.rows[0];
     });
   }
 
-  async redeemPackage(context: AuthContext, memberCode: string, memberPkgId: number, orderCode?: string) {
+  async redeemPackage(context: AuthContext, memberId: string, memberPkgId: number, orderCode?: string) {
     const branchCode = context.branchCode;
     if (branchCode === 'ALL') throw new BadRequestException('Select a branch');
+    if (!/^[1-9][0-9]*$/.test(memberId)) throw new BadRequestException('Invalid member_id');
 
     return this.database.transaction(async (client) => {
       const pkg = await client.query(
-        `SELECT mp.member_pkg_id, mp.member_code, mp.remaining_credits, mp.expires_at,
+        `SELECT mp.member_pkg_id, mp.member_id, mp.remaining_credits, mp.expires_at,
                 mp.status, pm.cross_branch_valid
          FROM dailywell.member_packages mp
-         JOIN dailywell.packages_master pm ON pm.package_code=mp.package_code
-         WHERE mp.shop_code=$1 AND mp.member_code=$2 AND mp.member_pkg_id=$3
+         JOIN dailywell.packages_master pm ON pm.package_id=mp.package_id
+         WHERE mp.shop_code=$1 AND mp.member_id=$2 AND mp.member_pkg_id=$3
            AND mp.is_deleted=FALSE
          FOR UPDATE`,
-        [context.shopCode, memberCode, memberPkgId],
+        [context.shopCode, memberId, memberPkgId],
       );
       if (!pkg.rows.length) throw new BadRequestException('Member package not found');
 
@@ -159,7 +156,7 @@ export class LoyaltyService {
         [context.shopCode, branchCode, memberPkgId, orderCode ?? null],
       );
       await this.audit(context, 'REDEEM_MEMBER_PACKAGE', 'package_usage_logs', String(memberPkgId), { orderCode, branchCode });
-      return { memberCode, memberPkgId, branchCode, remainingCredits: remaining - 1 };
+      return { memberId, memberPkgId, branchCode, remainingCredits: remaining - 1 };
     });
   }
 

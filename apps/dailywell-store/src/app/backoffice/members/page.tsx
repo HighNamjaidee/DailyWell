@@ -57,7 +57,7 @@ export default function MembersPage() {
     try {
       await apiRequest('/liff/link/approve', {
         method: 'POST',
-        body: JSON.stringify({ member_code: member.member_code, link_token: linkToken.trim(), identity_confirmed: true }),
+        body: JSON.stringify({ member_id: String(member.member_id), link_token: linkToken.trim(), identity_confirmed: true }),
       });
       setLinkToken('');
       setIdentityConfirmed(false);
@@ -78,7 +78,7 @@ export default function MembersPage() {
       <section className="dw-card mt-8 p-5">
         <label className="block"><span className="mb-2 block text-sm font-semibold">ค้นหาเบอร์โทร</span><div className="flex gap-3"><input className="h-12 min-w-0 flex-1 rounded-[var(--radius-elem)] border px-4" value={phone} disabled={linking} onChange={(event) => { setPhone(event.target.value); setMember(null); setLinkToken(''); setIdentityConfirmed(false); setLinked(false); }} inputMode="tel" /><button className="dw-primary h-12 px-5 font-semibold" disabled={linking} onClick={lookup}>ค้นหา</button></div></label>
         {message && <p className="mt-4 text-sm font-semibold" role="status">{message}</p>}
-        {member && <div className="mt-4 border-t pt-4"><strong>{String(member.full_name)}</strong><p className="mt-1 text-sm text-[var(--text-secondary)]">{String(member.member_code)} · แต้มคงเหลือ {String(member.points_balance)} · โทร {String(member.phone)}</p>
+        {member && <div className="mt-4 border-t pt-4"><strong>{String(member.full_name)}</strong><p className="mt-1 text-sm text-[var(--text-secondary)]">แต้มคงเหลือ {String(member.points_balance)} · โทร {String(member.phone)}</p>
           {canLink && (member.line_user_id || linked ? <p className="mt-3 text-sm">เชื่อม LINE แล้ว</p> : <div className="mt-4 space-y-3">
             <label className="block text-sm font-semibold">รหัสเชื่อม LINE<textarea className="mt-1 w-full rounded-[var(--radius-elem)] border bg-[var(--bg-surface)] px-3 py-2 font-normal" rows={3} value={linkToken} disabled={linking} onChange={(event) => setLinkToken(event.target.value)} /></label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={identityConfirmed} disabled={linking} onChange={(event) => setIdentityConfirmed(event.target.checked)} />ยืนยันตัวตนและความยินยอมของลูกค้าแล้ว</label>
@@ -86,7 +86,7 @@ export default function MembersPage() {
           </div>)}
         </div>}
       </section>
-      <section className="dw-card mt-6 p-5"><h2 className="font-semibold">แพ็กเกจร้าน</h2><div className="mt-4 grid gap-3 md:grid-cols-2">{packages.map((pkg) => <article className="dw-card p-4" key={String(pkg.package_code)}><strong>{String(pkg.package_name)}</strong><p className="mt-1 text-sm text-[var(--text-secondary)]">เครดิต {String(pkg.total_credits)} · ฿{String(pkg.price_thb)}</p></article>)}</div></section>
+      <section className="dw-card mt-6 p-5"><h2 className="font-semibold">แพ็กเกจร้าน</h2><div className="mt-4 grid gap-3 md:grid-cols-2">{packages.map((pkg) => <article className="dw-card p-4" key={String(pkg.package_id)}><strong>{String(pkg.package_name)}</strong><p className="mt-1 text-sm text-[var(--text-secondary)]">เครดิต {String(pkg.total_credits)} · ฿{String(pkg.price_thb)}</p></article>)}</div></section>
     </main>
   );
 }

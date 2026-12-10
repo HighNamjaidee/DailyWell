@@ -21,15 +21,15 @@ export class LoyaltyController {
     return this.loyalty.createMember(request.user, body);
   }
 
-  @Post('members/:memberCode/points/redeem')
+  @Post('members/:memberId/points/redeem')
   @UseGuards(RolesGuard)
   @Roles('OWNER', 'MANAGER', 'CASHIER', 'SUPER_ADMIN')
   redeemPoints(
     @Req() request: any,
-    @Param('memberCode') memberCode: string,
+    @Param('memberId') memberId: string,
     @Body() body: { points: number; reference_code?: string },
   ) {
-    return this.loyalty.redeemPoints(request.user, memberCode, body.points, body.reference_code);
+    return this.loyalty.redeemPoints(request.user, memberId, body.points, body.reference_code);
   }
 
   @Get('packages')
@@ -37,26 +37,26 @@ export class LoyaltyController {
     return this.loyalty.listPackages(request.user);
   }
 
-  @Post('members/:memberCode/packages')
+  @Post('members/:memberId/packages')
   @UseGuards(RolesGuard)
   @Roles('OWNER', 'MANAGER', 'SUPER_ADMIN')
   assignPackage(
     @Req() request: any,
-    @Param('memberCode') memberCode: string,
+    @Param('memberId') memberId: string,
     @Body() body: Record<string, unknown>,
   ) {
-    return this.loyalty.assignPackage(request.user, memberCode, body);
+    return this.loyalty.assignPackage(request.user, memberId, body);
   }
 
-  @Post('members/:memberCode/packages/:memberPkgId/redeem')
+  @Post('members/:memberId/packages/:memberPkgId/redeem')
   @UseGuards(RolesGuard)
   @Roles('OWNER', 'MANAGER', 'CASHIER', 'SUPER_ADMIN')
   redeemPackage(
     @Req() request: any,
-    @Param('memberCode') memberCode: string,
+    @Param('memberId') memberId: string,
     @Param('memberPkgId') memberPkgId: string,
     @Body() body: { order_code?: string },
   ) {
-    return this.loyalty.redeemPackage(request.user, memberCode, Number(memberPkgId), body.order_code);
+    return this.loyalty.redeemPackage(request.user, memberId, Number(memberPkgId), body.order_code);
   }
 }

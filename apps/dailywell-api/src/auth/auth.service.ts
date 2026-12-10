@@ -9,7 +9,7 @@ import bcrypt from 'bcryptjs';
 import { OAuth2Client } from 'google-auth-library';
 import { ConfigService } from '@nestjs/config';
 import { DatabaseService } from '../database/database.service.js';
-import { randomUUID } from 'node:crypto';
+import { nextRunningCode } from '../common/running-numbers.js';
 
 const RBAC_MATRIX: Record<string, Record<string, { view: boolean; create: boolean; edit: boolean; delete: 'none' | 'soft' | 'hard' }>> = {
   SUPER_ADMIN: {
@@ -488,19 +488,20 @@ export class AuthService {
       const found = await this.database.query('SELECT branch_code FROM dailywell.branches WHERE shop_code=$1 AND branch_code=$2 AND is_deleted=FALSE', [actor.shopCode, branch]);
       if (!found.rows.length) throw new BadRequestException('Branch not found');
     }
-    const userCode = `USR-${randomUUID()}`;
     const passwordHash = await bcrypt.hash(password, 12);
     const pinHash = await bcrypt.hash(DEFAULT_INITIAL_PIN, 12);
-    await this.database.transaction(async (client) => {
+    const userCode = await this.database.transaction(async (client) => {
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [email]);
       const existing = await client.query('SELECT user_code FROM dailywell.users WHERE lower(email)=lower($1) AND is_deleted=FALSE', [email]);
       if (existing.rows.length) throw new BadRequestException('Email is already in use');
+      const userCode = await nextRunningCode(client, actor.shopCode, 'employee');
       await client.query(
         `INSERT INTO dailywell.users (user_code, shop_code, branch_scope, full_name, email, role_code, password_hash, pin_hash)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
         [userCode, actor.shopCode, branch, fullName, email, role, passwordHash, pinHash],
       );
       await client.query(`INSERT INTO dailywell.audit_logs (shop_code, branch_code, actor_user_code, actor_role_code, action_type, target_table, target_id) VALUES ($1,NULL,$2,$3,'CREATE','users',$4)`, [actor.shopCode, actor.userCode, actor.role, userCode]);
+      return userCode;
     });
     return { user_code: userCode };
   }

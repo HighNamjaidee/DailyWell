@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Patch, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/jwt-auth.guard.js';
 import { Roles } from '../common/rbac.decorator.js';
 import { RolesGuard } from '../common/rbac.guard.js';
@@ -23,13 +23,25 @@ export class PromosController {
 
   @Patch(':promoCode')
   @UseGuards(RolesGuard)
-  @Roles('OWNER', 'SUPER_ADMIN')
+  @Roles('OWNER', 'MANAGER', 'SUPER_ADMIN')
   patch(
     @Req() request: any,
     @Param('promoCode') promoCode: string,
     @Body() body: Record<string, unknown>,
   ) {
     return this.promos.patch(request.user, promoCode, body);
+  }
+
+  @Get('customer-slides')
+  listCustomerSlides(@Req() request: any, @Query('branch_scope') branchScope?: string) {
+    return this.promos.listCustomerSlides(request.user, branchScope);
+  }
+
+  @Put('customer-slides')
+  @UseGuards(RolesGuard)
+  @Roles('OWNER', 'MANAGER', 'SUPER_ADMIN')
+  saveCustomerSlides(@Req() request: any, @Body() body: Record<string, unknown>) {
+    return this.promos.saveCustomerSlides(request.user, body);
   }
 
   @Post('evaluate')

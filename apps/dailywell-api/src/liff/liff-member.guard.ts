@@ -15,15 +15,15 @@ export class LiffMemberGuard implements CanActivate {
     if (typeof shopCode !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(shopCode)) throw new ForbiddenException('Invalid shop');
     const profile = await this.identity.verify(match[1]);
     const result = await this.database.query(
-      `SELECT member_code FROM dailywell.members
+      `SELECT member_id FROM dailywell.members
        WHERE shop_code=$1 AND line_user_id=$2 AND is_deleted=FALSE`,
       [shopCode, profile.userId],
     );
     if (result.rows.length !== 1) throw new ForbiddenException('LINE account is not linked to one member');
-    const memberCode = String(result.rows[0].member_code);
-    const requested = request.query.member_code ?? request.body?.member_code;
-    if (requested !== undefined && requested !== memberCode) throw new ForbiddenException('Member access denied');
-    request.liffMember = { shopCode, memberCode };
+    const memberId = String(result.rows[0].member_id);
+    const requested = request.query.member_id ?? request.body?.member_id;
+    if (requested !== undefined && requested !== memberId) throw new ForbiddenException('Member access denied');
+    request.liffMember = { shopCode, memberId };
     return true;
   }
 }

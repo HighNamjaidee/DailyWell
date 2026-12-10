@@ -15,7 +15,7 @@ describe('InventoryService', () => {
     const service = createService();
     await expect(service.movement(
       { userCode: 'USR-OWNER-01', shopCode: 'SHP-DAILYWELL', role: 'OWNER', branchCode: 'ALL' },
-      { branch_code: 'BR-01', item_code: 'ING-001', qty_delta: 0, movement_type: 'WASTE_ADJ' },
+      { branch_code: 'BR-01', ingredient_id: 'ING-001', qty_delta: 0, movement_type: 'WASTE_ADJ' },
     )).rejects.toMatchObject({ status: 400 });
   });
 
@@ -23,7 +23,7 @@ describe('InventoryService', () => {
     const service = createService();
     await expect(service.transfer(
       { userCode: 'USR-OWNER-01', shopCode: 'SHP-DAILYWELL', role: 'OWNER', branchCode: 'ALL' },
-      { from_branch_code: 'BR-01', to_branch_code: 'BR-01', item_code: 'ING-001', quantity: 100 },
+      { from_branch_code: 'BR-01', to_branch_code: 'BR-01', ingredient_id: 'ING-001', quantity: 100 },
     )).rejects.toMatchObject({ status: 400 });
   });
 
@@ -31,7 +31,7 @@ describe('InventoryService', () => {
     const service = createService();
     await expect(service.transfer(
       { userCode: 'USR-MGR-01', shopCode: 'SHP-DAILYWELL', role: 'MANAGER', branchCode: 'BR-02' },
-      { from_branch_code: 'BR-01', to_branch_code: 'BR-02', item_code: 'ING-001', quantity: 100 },
+      { from_branch_code: 'BR-01', to_branch_code: 'BR-02', ingredient_id: 'ING-001', quantity: 100 },
     )).rejects.toMatchObject({ status: 400 });
   });
 
@@ -46,7 +46,7 @@ describe('InventoryService', () => {
     const service = createService();
     await expect(service.movement(
       { userCode: 'USER', shopCode: 'SHOP', role: 'KITCHEN_PREP', branchCode: 'BR-02' },
-      { branch_code: 'BR-03', item_code: 'ING-001', qty_delta: 10, movement_type: 'PURCHASE_IN' },
+      { branch_code: 'BR-03', ingredient_id: 'ING-001', qty_delta: 10, movement_type: 'PURCHASE_IN' },
     )).rejects.toMatchObject({ status: 400 });
   });
 });

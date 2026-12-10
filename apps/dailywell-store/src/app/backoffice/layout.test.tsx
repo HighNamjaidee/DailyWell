@@ -12,17 +12,18 @@ vi.mock('@/lib/api', () => ({ getSession: vi.fn(), getActualSession: vi.fn(), se
 
 describe('shared backoffice layout', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     pathname = '/backoffice/catalog';
     vi.mocked(apiRequest).mockReset().mockResolvedValue({});
     vi.mocked(getSession).mockReturnValue({ accessToken: 'token', user: { role: 'OWNER', branchCode: 'BR-02', shopCode: 'SHOP', fullName: 'Owner' } } as never);
-    vi.mocked(getActualSession).mockReturnValue({ accessToken: 'token', user: { role: 'SUPER_ADMIN', branchCode: 'ALL', shopCode: 'SHOP', fullName: 'Admin', userCode: 'ADMIN', email: 'admin@example.test' } } as never);
+    vi.mocked(getActualSession).mockImplementation(() => getSession());
   });
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
   it('shows the same navigation and highlights the current page', () => {
     render(<BackofficeLayout><main>Catalog content</main></BackofficeLayout>);
     const nav = screen.getByRole('navigation', { name: 'เมนูหลัก' });
-    expect(within(nav).getByRole('link', { name: 'Catalog & BOM' }).getAttribute('aria-current')).toBe('page');
+    expect(within(nav).getByRole('link', { name: 'รายการอาหาร' }).getAttribute('aria-current')).toBe('page');
     for (const name of ['POS ขายหน้าร้าน', 'Kitchen']) {
       expect(within(nav).getByRole('link', { name }).getAttribute('target')).toBe('_blank');
     }
@@ -31,11 +32,36 @@ describe('shared backoffice layout', () => {
     expect(within(nav).getByRole('link', { name: 'วัตถุดิบ' }).getAttribute('href')).toBe('/backoffice/ingredients');
     expect(within(nav).getByRole('link', { name: 'บรรจุภัณฑ์' }).getAttribute('href')).toBe('/backoffice/packaging');
     expect(within(nav).getByRole('link', { name: 'ข้อมูลร้าน' })).toBeTruthy();
+    expect(screen.getByLabelText('เลือกร้านที่กำลังดู')).toBeTruthy();
     expect(screen.getByText('Catalog content')).toBeTruthy();
   });
 
-  it.each(['/backoffice', '/backoffice/kitchen'])('keeps %s standalone', (path) => {
-    pathname = path;
+  it('can collapse and expand the desktop sidebar', () => {
+    render(<BackofficeLayout><main>Catalog content</main></BackofficeLayout>);
+    fireEvent.click(screen.getByRole('button', { name: 'ย่อแถบเมนู' }));
+
+    expect(screen.getByRole('button', { name: 'ซ่อนแถบเมนู' })).toBeTruthy();
+    expect(window.localStorage.getItem('dailywell-sidebar-mode')).toBe('rail');
+    expect(window.localStorage.getItem('dailywell-sidebar-collapsed')).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'ซ่อนแถบเมนู' }));
+    expect(screen.getByRole('button', { name: 'แสดงแถบเมนู' })).toBeTruthy();
+    expect(window.localStorage.getItem('dailywell-sidebar-mode')).toBe('hidden');
+
+    fireEvent.click(screen.getByRole('button', { name: 'แสดงแถบเมนู' }));
+    expect(screen.getByRole('button', { name: 'ย่อแถบเมนู' })).toBeTruthy();
+    expect(window.localStorage.getItem('dailywell-sidebar-mode')).toBe('expanded');
+    expect(window.localStorage.getItem('dailywell-sidebar-collapsed')).toBe('false');
+  });
+
+  it('uses the shared navigation for the dashboard route', () => {
+    pathname = '/backoffice';
+    render(<BackofficeLayout><main>Standalone content</main></BackofficeLayout>);
+    expect(screen.getByRole('navigation', { name: 'เมนูหลัก' })).toBeTruthy();
+  });
+
+  it('keeps the kitchen route standalone', () => {
+    pathname = '/backoffice/kitchen';
     render(<BackofficeLayout><main>Standalone content</main></BackofficeLayout>);
     expect(screen.queryByRole('navigation', { name: 'เมนูหลัก' })).toBeNull();
   });
@@ -55,7 +81,39 @@ describe('shared backoffice layout', () => {
 
     expect(screen.getByRole('navigation', { name: 'เมนูหลัก' })).toBeTruthy();
     expect(screen.getByLabelText('เลือกร้านที่กำลังดู')).toBeTruthy();
-    expect(await screen.findByRole('group', { name: 'เลือกสาขา' })).toBeTruthy();
+    expect(await screen.findByLabelText('เลือกสาขา')).toBeTruthy();
+  });
+
+  it('uses a dropdown to switch branches when the shop has more than two branches', async () => {
+    pathname = '/backoffice/orders';
+    const ownerSession = { accessToken: 'token', user: { userCode: 'OWNER', role: 'OWNER', branchCode: 'ALL', shopCode: 'SHOP', fullName: 'Owner' } };
+    vi.mocked(getSession).mockReturnValue(ownerSession as never);
+    vi.mocked(apiRequest).mockImplementation(async (path, options) => {
+      if (path === '/branches') return [
+        { branch_code: 'BR-01', branch_name: 'First' },
+        { branch_code: 'BR-02', branch_name: 'Second' },
+        { branch_code: 'BR-03', branch_name: 'Third' },
+      ];
+      if (path === '/auth/switch-branch') {
+        return { ...ownerSession, accessToken: 'branch-token', user: { ...ownerSession.user, branchCode: JSON.parse(String(options?.body)).branchCode } };
+      }
+      return {};
+    });
+    render(<BackofficeLayout><main>Orders content</main></BackofficeLayout>);
+
+    const branchSelector = await screen.findByLabelText('เลือกสาขา');
+    expect(branchSelector.tagName).toBe('SELECT');
+    expect(screen.queryByRole('group', { name: 'เลือกสาขา' })).toBeNull();
+    expect(within(branchSelector).getByRole('option', { name: 'ทุกสาขา' })).toBeTruthy();
+    expect(within(branchSelector).getByRole('option', { name: 'BR-03 · Third' })).toBeTruthy();
+
+    fireEvent.change(branchSelector, { target: { value: 'BR-03' } });
+
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/auth/switch-branch', {
+      method: 'POST',
+      body: JSON.stringify({ branchCode: 'BR-03' }),
+    }));
+    expect(setSession).toHaveBeenCalledWith(expect.objectContaining({ accessToken: 'branch-token' }));
   });
 
   it('hides the branch selector when the shop has only one branch', async () => {
@@ -66,7 +124,9 @@ describe('shared backoffice layout', () => {
       : {});
     render(<BackofficeLayout><main>Orders content</main></BackofficeLayout>);
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/branches'));
-    expect(screen.queryByLabelText('เลือกสาขา')).toBeNull();
+    const branchSelector = await screen.findByLabelText('เลือกสาขา');
+    expect((branchSelector as HTMLSelectElement).disabled).toBe(true);
+    expect((branchSelector as HTMLSelectElement).value).toBe('BR-01');
   });
 
   it('switches the active shop from the shared layout menu', async () => {
@@ -107,11 +167,11 @@ describe('shared backoffice layout', () => {
     let brandName = 'First Brand';
     vi.mocked(apiRequest).mockImplementation(async (path) => path === '/tenants/current/branding' ? { shop_code: 'SHOP', shop_name: 'Shop', brand_name: brandName, shop_icon_url: 'https://images.example.test/logo.png' } : {});
     render(<BackofficeLayout><main>Content</main></BackofficeLayout>);
-    expect(await screen.findByText('First Brand')).toBeTruthy();
-    expect(screen.getByRole('img', { name: 'First Brand' }).getAttribute('src')).toBe('https://images.example.test/logo.png');
+    expect(await screen.findAllByText('First Brand')).not.toHaveLength(0);
+    expect(screen.getByRole('link', { name: 'Daily Well หน้ารายการอาหาร' }).querySelector('img')?.getAttribute('src')).toBe('https://images.example.test/logo.png');
     brandName = 'New Brand';
     act(() => window.dispatchEvent(new Event('dailywell-shop-profile-change')));
-    expect(await screen.findByText('New Brand')).toBeTruthy();
+    expect(await screen.findAllByText('New Brand')).not.toHaveLength(0);
   });
 
   it('uses plan-aware permissions for super admin navigation', async () => {
@@ -119,7 +179,7 @@ describe('shared backoffice layout', () => {
     vi.mocked(apiRequest).mockImplementation(async (path) => path === '/auth/permissions' ? { catalog: { view: true } } : {});
     render(<BackofficeLayout><main>Content</main></BackofficeLayout>);
     const nav = screen.getByRole('navigation', { name: 'เมนูหลัก' });
-    await waitFor(() => expect(within(nav).getByRole('link', { name: 'Catalog & BOM' })).toBeTruthy());
+    await waitFor(() => expect(within(nav).getByRole('link', { name: 'รายการอาหาร' })).toBeTruthy());
   });
 
   it('shows shop settings to super admins even when theme editing is unavailable', async () => {
@@ -127,8 +187,8 @@ describe('shared backoffice layout', () => {
     vi.mocked(apiRequest).mockImplementation(async (path) => path === '/auth/permissions' ? {} : {});
     render(<BackofficeLayout><main>Content</main></BackofficeLayout>);
     const nav = screen.getByRole('navigation', { name: 'เมนูหลัก' });
-    expect(within(nav).getByRole('link', { name: 'ข้อมูลร้าน' })).toBeTruthy();
-    expect(within(nav).queryByRole('link', { name: 'Catalog & BOM' })).toBeNull();
+    expect(within(nav).getByRole('link', { name: 'ตั้งค่าระบบ' })).toBeTruthy();
+    expect(within(nav).queryByRole('link', { name: 'รายการอาหาร' })).toBeNull();
   });
 
   it('shows Orders to super admins and opens it in the same tab', () => {
@@ -148,9 +208,9 @@ describe('shared backoffice layout', () => {
     vi.mocked(apiRequest).mockImplementation((path) => path !== '/auth/permissions' ? Promise.resolve({}) : getSession()?.user.shopCode === 'SHOP-A' ? Promise.resolve({ catalog: { view: true } }) : new Promise(() => undefined));
     render(<BackofficeLayout><main>Content</main></BackofficeLayout>);
     const nav = screen.getByRole('navigation', { name: 'เมนูหลัก' });
-    await waitFor(() => expect(within(nav).getByRole('link', { name: 'Catalog & BOM' })).toBeTruthy());
+    await waitFor(() => expect(within(nav).getByRole('link', { name: 'รายการอาหาร' })).toBeTruthy());
     vi.mocked(getSession).mockReturnValue({ ...first, user: { ...first.user, shopCode: 'SHOP-B' } } as never);
     act(() => window.dispatchEvent(new Event('dailywell-session-change')));
-    expect(within(nav).queryByRole('link', { name: 'Catalog & BOM' })).toBeNull();
+    expect(within(nav).queryByRole('link', { name: 'รายการอาหาร' })).toBeNull();
   });
 });

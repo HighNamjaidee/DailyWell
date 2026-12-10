@@ -38,6 +38,22 @@ const apiThemeSchema = z.object({
   shadow_mode: z.enum(['soft', 'gentle', 'none']),
 });
 
+export const themeCssVariableNames = [
+  ...['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950'].map((shade) => `--brand-${shade}`),
+  '--accent', '--on-accent', '--cut-accent', '--cut-soft', '--cut-border', '--brown-shadow-soft', '--brown-shadow-faint',
+  '--base-font-size', '--radius-card', '--radius-elem', '--depth-lift', '--text-primary', '--text-secondary', '--text-muted',
+  '--accent-hover', '--accent-soft', '--border-soft', '--rim-light', '--shadow-card', '--shadow-elem',
+];
+
+const themeCacheKey = (shopCode: string) => `dailywell-active-theme:${encodeURIComponent(shopCode)}`;
+const themeCacheSchema = z.object({
+  version: z.literal(1),
+  shopCode: z.string().min(1),
+  mode: z.enum(['light', 'dark']),
+  variables: z.record(z.string(), z.string()),
+});
+const safeThemeValue = /^[#a-zA-Z0-9 ,().%\-]+$/;
+
 export function themeFromApi(value: unknown): ThemeSettings | null {
   const parsed = apiThemeSchema.safeParse(value);
   if (!parsed.success) return null;
@@ -52,14 +68,9 @@ export function themeFromApi(value: unknown): ThemeSettings | null {
 }
 
 export function clearTheme(root: HTMLElement) {
-  const names = [
-    ...['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950'].map((shade) => `--brand-${shade}`),
-    '--accent', '--on-accent', '--cut-accent', '--cut-soft', '--cut-border', '--brown-shadow-soft', '--brown-shadow-faint',
-    '--base-font-size', '--radius-card', '--radius-elem', '--depth-lift', '--text-primary', '--text-secondary', '--text-muted',
-    '--accent-hover', '--accent-soft', '--border-soft', '--rim-light', '--shadow-card', '--shadow-elem',
-  ];
-  names.forEach((name) => root.style.removeProperty(name));
+  themeCssVariableNames.forEach((name) => root.style.removeProperty(name));
   delete root.dataset.theme;
+  delete root.dataset.themeShopCode;
 }
 
 export function buildCustomBrandScale(base: string) {
@@ -68,59 +79,102 @@ export function buildCustomBrandScale(base: string) {
   return [mix(255, 0.88), mix(255, 0.74), mix(255, 0.56), mix(255, 0.30), base.toUpperCase(), mix(0, 0.14), mix(0, 0.28), mix(0, 0.42), mix(0, 0.56), mix(0, 0.70), mix(0, 0.82)];
 }
 
-export function applyTheme(root: HTMLElement, theme: ThemeSettings) {
+export function buildThemeVariables(theme: ThemeSettings): Record<string, string> {
   const { mode, primarySet, primaryHex, secondaryHex, textPrimary, textSecondary, buttonText, fontSize, radius, elementRadius, depth, shadow } = theme;
   const scale = primarySet === 'custom' ? buildCustomBrandScale(primaryHex) : primaryPresets[primarySet].scale;
-  root.dataset.theme = mode;
+  const variables: Record<string, string> = {};
+  const set = (name: string, value: string) => { variables[name] = value; };
   ['--brand-50', '--brand-100', '--brand-200', '--brand-300', '--brand-400', '--brand-500', '--brand-600', '--brand-700', '--brand-800', '--brand-900', '--brand-950']
-    .forEach((name, index) => root.style.setProperty(name, scale[index]));
-
+    .forEach((name, index) => set(name, scale[index]));
   const clean = secondaryHex.replace('#', '');
   const red = parseInt(clean.slice(0, 2), 16);
   const green = parseInt(clean.slice(2, 4), 16);
   const blue = parseInt(clean.slice(4, 6), 16);
-  root.style.setProperty('--accent', primaryHex);
-  root.style.setProperty('--on-accent', buttonText);
-  root.style.setProperty('--brand-400', primaryHex);
-  root.style.setProperty('--cut-accent', secondaryHex);
-  root.style.setProperty('--cut-soft', `rgba(${red}, ${green}, ${blue}, 0.24)`);
-  root.style.setProperty('--cut-border', `rgba(${red}, ${green}, ${blue}, 0.55)`);
-  root.style.setProperty('--brown-shadow-soft', `rgba(${red}, ${green}, ${blue}, 0.26)`);
-  root.style.setProperty('--brown-shadow-faint', `rgba(${red}, ${green}, ${blue}, 0.14)`);
-  root.style.setProperty('--base-font-size', `${fontSize}px`);
-  root.style.setProperty('--radius-card', `${radius}px`);
-  root.style.setProperty('--radius-elem', `${elementRadius}px`);
-  root.style.setProperty('--depth-lift', `${depth}px`);
+  set('--accent', primaryHex);
+  set('--on-accent', buttonText);
+  set('--brand-400', primaryHex);
+  set('--cut-accent', secondaryHex);
+  set('--cut-soft', `rgba(${red}, ${green}, ${blue}, 0.24)`);
+  set('--cut-border', `rgba(${red}, ${green}, ${blue}, 0.55)`);
+  set('--brown-shadow-soft', `rgba(${red}, ${green}, ${blue}, 0.26)`);
+  set('--brown-shadow-faint', `rgba(${red}, ${green}, ${blue}, 0.14)`);
+  set('--base-font-size', `${fontSize}px`);
+  set('--radius-card', `${radius}px`);
+  set('--radius-elem', `${elementRadius}px`);
+  set('--depth-lift', `${depth}px`);
 
   if (mode === 'dark') {
-    root.style.setProperty('--text-primary', textPrimary || scale[0]);
-    root.style.setProperty('--text-secondary', textSecondary || scale[2]);
-    root.style.setProperty('--text-muted', scale[3]);
-    root.style.setProperty('--accent-hover', scale[3]);
-    root.style.setProperty('--accent-soft', `color-mix(in srgb, ${primaryHex} 16%, transparent)`);
-    root.style.setProperty('--border-soft', `color-mix(in srgb, ${scale[2]} 18%, transparent)`);
-    root.style.setProperty('--rim-light', `inset 0 1px 0 color-mix(in srgb, ${scale[0]} 12%, transparent)`);
+    set('--text-primary', textPrimary || scale[0]);
+    set('--text-secondary', textSecondary || scale[2]);
+    set('--text-muted', scale[3]);
+    set('--accent-hover', scale[3]);
+    set('--accent-soft', `color-mix(in srgb, ${primaryHex} 16%, transparent)`);
+    set('--border-soft', `color-mix(in srgb, ${scale[2]} 18%, transparent)`);
+    set('--rim-light', `inset 0 1px 0 color-mix(in srgb, ${scale[0]} 12%, transparent)`);
   } else {
-    root.style.setProperty('--text-primary', textPrimary || scale[10]);
-    root.style.setProperty('--text-secondary', textSecondary || scale[8]);
-    root.style.setProperty('--text-muted', `color-mix(in srgb, ${scale[9]} 68%, #6B7280)`);
-    root.style.setProperty('--accent-hover', scale[5]);
-    root.style.setProperty('--accent-soft', `color-mix(in srgb, ${scale[0]} 68%, #FFFFFF)`);
-    root.style.setProperty('--border-soft', scale[1]);
-    root.style.setProperty('--rim-light', 'inset 0 1px 0 0 rgba(255, 255, 255, 0.72)');
+    set('--text-primary', textPrimary || scale[10]);
+    set('--text-secondary', textSecondary || scale[8]);
+    set('--text-muted', `color-mix(in srgb, ${scale[9]} 68%, #6B7280)`);
+    set('--accent-hover', scale[5]);
+    set('--accent-soft', `color-mix(in srgb, ${scale[0]} 68%, #FFFFFF)`);
+    set('--border-soft', scale[1]);
+    set('--rim-light', 'inset 0 1px 0 0 rgba(255, 255, 255, 0.72)');
   }
 
   if (shadow === 'none') {
-    root.style.setProperty('--shadow-card', 'none');
-    root.style.setProperty('--shadow-elem', 'none');
+    set('--shadow-card', 'none');
+    set('--shadow-elem', 'none');
   } else if (shadow === 'gentle') {
-    root.style.setProperty('--shadow-card', `0 8px 20px -8px rgba(${red}, ${green}, ${blue}, 0.14), 0 2px 6px -2px rgba(${red}, ${green}, ${blue}, 0.14)`);
-    root.style.setProperty('--shadow-elem', `0 3px 10px -3px rgba(${red}, ${green}, ${blue}, 0.14)`);
+    set('--shadow-card', `0 8px 20px -8px rgba(${red}, ${green}, ${blue}, 0.14), 0 2px 6px -2px rgba(${red}, ${green}, ${blue}, 0.14)`);
+    set('--shadow-elem', `0 3px 10px -3px rgba(${red}, ${green}, ${blue}, 0.14)`);
   } else if (mode === 'dark') {
-    root.style.setProperty('--shadow-card', '0 18px 38px -12px rgba(0, 0, 0, 0.82), 0 6px 16px -6px rgba(16, 138, 70, 0.22)');
-    root.style.setProperty('--shadow-elem', '0 8px 22px -6px rgba(0, 0, 0, 0.72)');
+    set('--shadow-card', '0 18px 38px -12px rgba(0, 0, 0, 0.82), 0 6px 16px -6px rgba(16, 138, 70, 0.22)');
+    set('--shadow-elem', '0 8px 22px -6px rgba(0, 0, 0, 0.72)');
   } else {
-    root.style.setProperty('--shadow-card', `0 14px 32px -12px rgba(${red}, ${green}, ${blue}, 0.26), 0 4px 12px -4px rgba(${red}, ${green}, ${blue}, 0.14)`);
-    root.style.setProperty('--shadow-elem', `0 6px 16px -6px rgba(${red}, ${green}, ${blue}, 0.26)`);
+    set('--shadow-card', `0 14px 32px -12px rgba(${red}, ${green}, ${blue}, 0.26), 0 4px 12px -4px rgba(${red}, ${green}, ${blue}, 0.14)`);
+    set('--shadow-elem', `0 6px 16px -6px rgba(${red}, ${green}, ${blue}, 0.26)`);
+  }
+  return variables;
+}
+
+export function applyTheme(root: HTMLElement, theme: ThemeSettings) {
+  const variables = buildThemeVariables(theme);
+  root.dataset.theme = theme.mode;
+  Object.entries(variables).forEach(([name, value]) => root.style.setProperty(name, value));
+  return variables;
+}
+
+export function cacheTheme(shopCode: string, theme: ThemeSettings) {
+  if (typeof window === 'undefined' || !shopCode) return;
+  const cache = {
+    version: 1,
+    shopCode,
+    mode: theme.mode,
+    variables: buildThemeVariables(theme),
+  };
+  try {
+    sessionStorage.setItem(themeCacheKey(shopCode), JSON.stringify(cache));
+  } catch (error) {
+    console.warn('Unable to cache active theme', error);
+  }
+}
+
+export function applyCachedTheme(root: HTMLElement, shopCode: string) {
+  if (!shopCode || typeof window === 'undefined') return false;
+  try {
+    const stored = sessionStorage.getItem(themeCacheKey(shopCode));
+    if (!stored) return false;
+    const parsed: unknown = JSON.parse(stored);
+    const result = themeCacheSchema.safeParse(parsed);
+    if (!result.success || result.data.shopCode !== shopCode) return false;
+    const variables = result.data.variables;
+    if (!themeCssVariableNames.every((name) => safeThemeValue.test(variables[name] || ''))) return false;
+    root.dataset.theme = result.data.mode;
+    root.dataset.themeShopCode = shopCode;
+    themeCssVariableNames.forEach((name) => root.style.setProperty(name, variables[name]));
+    return true;
+  } catch (error) {
+    console.warn('Unable to restore cached theme', error);
+    return false;
   }
 }

@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Moon, RotateCcw, Save, Sun } from 'lucide-react';
 import { apiRequest, getSession } from '@/lib/api';
-import { applyTheme, buildCustomBrandScale, primaryPresets } from '@/lib/theme';
+import { applyTheme, buildCustomBrandScale, cacheTheme, primaryPresets, themeFromApi } from '@/lib/theme';
 import { useRouter } from 'next/navigation';
 
 const secondaryPresets = [
@@ -87,15 +87,17 @@ export function ThemeSettingsPage({ forceSystemTheme = false }: { forceSystemThe
   }, [isSystemTheme, role]);
 
   useEffect(() => {
-    if (!role || role === 'CASHIER' || (isSystemTheme && role !== 'SUPER_ADMIN')) return;
+    if (!themeLoaded || !role || role === 'CASHIER' || (isSystemTheme && role !== 'SUPER_ADMIN')) return;
     applyTheme(document.documentElement, { mode, primarySet, primaryHex, secondaryHex, fontSize, textPrimary, textSecondary, buttonText, radius, elementRadius, depth, shadow });
-  }, [isSystemTheme, role, mode, primarySet, primaryHex, secondaryHex, fontSize, textPrimary, textSecondary, buttonText, radius, elementRadius, depth, shadow]);
+  }, [isSystemTheme, role, themeLoaded, mode, primarySet, primaryHex, secondaryHex, fontSize, textPrimary, textSecondary, buttonText, radius, elementRadius, depth, shadow]);
 
   async function saveTheme() {
     if (!canEdit) {
       setMessage('ตั้งค่าธีมเว็บได้เฉพาะ OWNER ของร้านเท่านั้น');
       return;
     }
+    const shopCode = getSession()?.user.shopCode;
+    const settings = { mode, primarySet, primaryHex, secondaryHex, textPrimary, textSecondary, buttonText, fontSize, radius, elementRadius, depth, shadow };
     try {
       await apiRequest(isSystemTheme ? '/themes/system-default' : '/themes/active', {
         method: 'PUT',
@@ -115,6 +117,7 @@ export function ThemeSettingsPage({ forceSystemTheme = false }: { forceSystemThe
           depth_lift: depth,
         }),
       });
+      if (!isSystemTheme && shopCode) cacheTheme(shopCode, settings);
       setMessage(isSystemTheme ? 'บันทึกธีมตั้งต้นของระบบสำเร็จ' : 'บันทึกการตั้งค่าธีมสำเร็จ');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'บันทึกไม่สำเร็จ');
@@ -123,6 +126,7 @@ export function ThemeSettingsPage({ forceSystemTheme = false }: { forceSystemThe
 
   async function resetTheme() {
     if (!canEdit) return;
+    const shopCode = getSession()?.user.shopCode;
     try {
       const theme = await apiRequest<{
         theme_mode: 'light' | 'dark'; font_size_px: number; primary_set: keyof typeof primaryPresets | 'custom';
@@ -142,6 +146,8 @@ export function ThemeSettingsPage({ forceSystemTheme = false }: { forceSystemThe
       setShadow(theme.shadow_mode);
       setDepth(theme.depth_lift);
       setThemeLoaded(true);
+      const restoredTheme = themeFromApi(theme);
+      if (!isSystemTheme && shopCode && restoredTheme) cacheTheme(shopCode, restoredTheme);
       setMessage('รีเซ็ตค่าธีมสำเร็จ');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'รีเซ็ตไม่สำเร็จ');

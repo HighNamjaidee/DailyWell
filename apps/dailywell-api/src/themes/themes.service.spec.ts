@@ -13,7 +13,12 @@ import { ThemesService } from './themes.service.js';
 describe('ThemesService', () => {
   it('restores a system default for the current shop without deleting its previous themes', async () => {
     const activeTheme = { shop_code: 'SHP-BHOUSE', primary_hex: '#50C878' };
-    const client = { query: vi.fn().mockResolvedValue({ rows: [] }) };
+    const client = {
+      query: vi.fn()
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [{ theme_preset_id: 1 }] })
+        .mockResolvedValueOnce({ rows: [] }),
+    };
     const systemDefault = {
       preset_name: 'Default', primary_set: 'emerald', primary_hex: '#50C878', button_text_hex: '#00280E',
     };
@@ -98,7 +103,8 @@ describe('ThemesService', () => {
         CREATE SCHEMA dailywell;
         CREATE TABLE dailywell.tenants (shop_code VARCHAR(40) PRIMARY KEY);
         CREATE TABLE dailywell.theme_presets (
-          preset_code VARCHAR(60) PRIMARY KEY, shop_code VARCHAR(40) REFERENCES dailywell.tenants(shop_code),
+          theme_preset_id BIGSERIAL PRIMARY KEY, preset_code VARCHAR(60) UNIQUE,
+          shop_code VARCHAR(40) REFERENCES dailywell.tenants(shop_code),
           branch_code VARCHAR(32), preset_name VARCHAR(120), theme_mode VARCHAR(16), primary_set VARCHAR(32),
           primary_token VARCHAR(32), primary_hex VARCHAR(16), secondary_token VARCHAR(32), secondary_hex VARCHAR(16),
           font_size_px INTEGER, text_primary_hex VARCHAR(16), text_secondary_hex VARCHAR(16),
@@ -110,12 +116,17 @@ describe('ThemesService', () => {
       }
       await database.exec("INSERT INTO dailywell.tenants VALUES ('SHOP-ONE')");
       await database.exec("UPDATE dailywell.system_theme_defaults SET primary_hex='#123456', button_text_hex='#FFFFFF' WHERE id=1");
+      await database.exec(await readFile(new URL('../../prisma/migrations/202612092260_theme_preset_numeric_ids/migration.sql', import.meta.url), 'utf8'));
       await database.exec("INSERT INTO dailywell.tenants VALUES ('SHOP-TWO')");
       const result = await database.query('SELECT shop_code, primary_hex, button_text_hex, is_active FROM dailywell.theme_presets ORDER BY shop_code');
       expect(result.rows).toEqual([
         { shop_code: 'SHOP-ONE', primary_hex: '#50C878', button_text_hex: '#00280E', is_active: true },
         { shop_code: 'SHOP-TWO', primary_hex: '#123456', button_text_hex: '#FFFFFF', is_active: true },
       ]);
+      const codeColumn = await database.query(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema='dailywell' AND table_name='theme_presets' AND column_name='preset_code'",
+      );
+      expect(codeColumn.rows).toHaveLength(0);
       await database.exec('DELETE FROM dailywell.system_theme_defaults WHERE id=1');
       await expect(database.exec("INSERT INTO dailywell.tenants VALUES ('SHOP-THREE')")).rejects.toThrow('System default theme is not configured');
       expect((await database.query("SELECT * FROM dailywell.tenants WHERE shop_code='SHOP-THREE'")).rows).toHaveLength(0);

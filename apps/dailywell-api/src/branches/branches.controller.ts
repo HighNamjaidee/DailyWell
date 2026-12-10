@@ -1,5 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { Body, Controller, Get, Param, Patch, Put, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/jwt-auth.guard.js';
 import { Roles } from '../common/rbac.decorator.js';
 import { RolesGuard } from '../common/rbac.guard.js';
@@ -37,17 +36,4 @@ export class BranchesController {
   ) {
     return this.branches.putPaymentAccounts(request.user, branchId, body.accounts ?? []);
   }
-
-  @Post(':branchId/payment-accounts/qr-upload')
-  @UseGuards(RolesGuard)
-  @Roles('OWNER', 'SUPER_ADMIN')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
-  uploadQr(
-    @Req() request: any,
-    @Param('branchId') branchId: string,
-    @UploadedFile() file: { buffer: Buffer; originalname: string; mimetype: string },
-  ) {
-    return this.branches.uploadQr(request.user, branchId, file);
-  }
-
 }

@@ -7,7 +7,7 @@ import { apiRequest, getSession } from '@/lib/api';
 type InventoryRow = {
   inventory_id: number;
   branch_code: string;
-  item_code: string;
+  ingredient_id: string;
   item_name: string;
   item_scope: string;
   recipe_unit: string;
@@ -28,7 +28,7 @@ export default function InventoryPage() {
   const [rows, setRows] = useState<InventoryRow[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const branchCode = session?.user.branchCode === 'ALL' ? '' : session?.user.branchCode ?? '';
-  const [itemCode, setItemCode] = useState('');
+  const [ingredientId, setItemCode] = useState('');
   const [quantity, setQuantity] = useState('');
   const [movementType, setMovementType] = useState('PURCHASE_IN');
   const [toBranchCode, setToBranchCode] = useState('');
@@ -77,7 +77,7 @@ export default function InventoryPage() {
   }, [branchCode]);
 
   async function submitMovement() {
-    if (!branchCode || !itemCode || !quantity) {
+    if (!branchCode || !ingredientId || !quantity) {
       setMessage('กรุณาเลือกสาขา วัตถุดิบ และจำนวน');
       return;
     }
@@ -88,7 +88,7 @@ export default function InventoryPage() {
         method: 'POST',
         body: JSON.stringify({
           branch_code: branchCode,
-          item_code: itemCode,
+          ingredient_id: ingredientId,
           qty_delta: movementType === 'WASTE_ADJ' ? -Math.abs(Number(quantity)) : Number(quantity),
           movement_type: movementType,
         }),
@@ -104,7 +104,7 @@ export default function InventoryPage() {
   }
 
   async function submitTransfer() {
-    if (!branchCode || !toBranchCode || !itemCode || !quantity) {
+    if (!branchCode || !toBranchCode || !ingredientId || !quantity) {
       setMessage('กรุณากรอกสาขาต้นทางปลายทาง วัตถุดิบ และจำนวน');
       return;
     }
@@ -116,7 +116,7 @@ export default function InventoryPage() {
         body: JSON.stringify({
           from_branch_code: branchCode,
           to_branch_code: toBranchCode,
-          item_code: itemCode,
+          ingredient_id: ingredientId,
           quantity: Number(quantity),
         }),
       });
@@ -131,7 +131,7 @@ export default function InventoryPage() {
   }
 
   const branchRows = rows.filter((row) => row.branch_code === branchCode);
-  const selectedRow = branchRows.find((row) => row.item_code === itemCode);
+  const selectedRow = branchRows.find((row) => row.ingredient_id === ingredientId);
 
   return (
     <main className="min-h-screen px-5 py-6 md:px-10 md:py-10">
@@ -145,9 +145,9 @@ export default function InventoryPage() {
       <section className="dw-card mt-6 p-5">
         <div className="grid gap-3 md:grid-cols-3">
           <label className="text-sm font-semibold">วัตถุดิบ/บรรจุภัณฑ์
-            <select aria-label="รายการสต็อก" className="mt-1 h-11 w-full rounded-lg border px-3" value={itemCode} onChange={(event) => setItemCode(event.target.value)}>
+            <select aria-label="รายการสต็อก" className="mt-1 h-11 w-full rounded-lg border px-3" value={ingredientId} onChange={(event) => setItemCode(event.target.value)}>
               <option value="">เลือกรายการ</option>
-              {rows.map((row) => <option key={`${row.branch_code}-${row.item_code}`} value={row.item_code}>{row.item_name} ({row.recipe_unit})</option>)}
+              {rows.map((row) =>               <option key={`${row.branch_code}-${row.ingredient_id}`} value={row.ingredient_id}>{row.item_name} ({row.recipe_unit})</option>)}
             </select>
           </label>
           <label className="text-sm font-semibold">จำนวน (หน่วยสูตร)
@@ -173,8 +173,8 @@ export default function InventoryPage() {
 
       <section className="dw-card mt-6 overflow-x-auto p-0">
         <table className="w-full min-w-[720px] text-left text-sm">
-          <thead className="bg-[var(--bg-subtle)]"><tr><th className="p-4">สาขา</th><th className="p-4">รหัส</th><th className="p-4">รายการ</th><th className="p-4">ประเภท</th><th className="p-4 text-right">คงเหลือ</th><th className="p-4 text-right">จุดสั่งซื้อ</th></tr></thead>
-          <tbody>{loading ? <tr><td className="p-4" colSpan={6}>กำลังโหลด...</td></tr> : !branchCode || branchRows.length === 0 ? <tr><td className="p-4 text-[var(--text-secondary)]" colSpan={6}>{branchCode ? 'ไม่พบรายการสต็อก' : 'กรุณาเลือกสาขาจากเมนูหลัก'}</td></tr> : branchRows.map((row) => <tr key={row.inventory_id} className="border-t"><td className="p-4">{row.branch_code}</td><td className="p-4">{row.item_code}</td><td className="p-4 font-semibold">{row.item_name}</td><td className="p-4">{row.item_scope}</td><td className="p-4 text-right">{Number(row.on_hand_recipe_qty).toLocaleString('th-TH', { maximumFractionDigits: 3 })} {row.recipe_unit}</td><td className="p-4 text-right">{Number(row.reorder_point_qty).toLocaleString('th-TH', { maximumFractionDigits: 3 })}</td></tr>)}</tbody>
+          <thead className="bg-[var(--bg-subtle)]"><tr><th className="p-4">สาขา</th><th className="p-4">รายการ</th><th className="p-4">ประเภท</th><th className="p-4 text-right">คงเหลือ</th><th className="p-4 text-right">จุดสั่งซื้อ</th></tr></thead>
+          <tbody>{loading ? <tr><td className="p-4" colSpan={5}>กำลังโหลด...</td></tr> : !branchCode || branchRows.length === 0 ? <tr><td className="p-4 text-[var(--text-secondary)]" colSpan={5}>{branchCode ? 'ไม่พบรายการสต็อก' : 'กรุณาเลือกสาขาจากเมนูหลัก'}</td></tr> : branchRows.map((row) => <tr key={row.inventory_id} className="border-t"><td className="p-4">{row.branch_code}</td><td className="p-4 font-semibold">{row.item_name}</td><td className="p-4">{row.item_scope}</td><td className="p-4 text-right">{Number(row.on_hand_recipe_qty).toLocaleString('th-TH', { maximumFractionDigits: 3 })} {row.recipe_unit}</td><td className="p-4 text-right">{Number(row.reorder_point_qty).toLocaleString('th-TH', { maximumFractionDigits: 3 })}</td></tr>)}</tbody>
         </table>
       </section>
     </main>

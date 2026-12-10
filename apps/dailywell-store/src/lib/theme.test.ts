@@ -1,5 +1,6 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { applyTheme, buildCustomBrandScale, clearTheme, themeFromApi } from './theme';
+import { applyCachedTheme, applyTheme, buildCustomBrandScale, cacheTheme, clearTheme, themeFromApi } from './theme';
 
 const apiTheme = {
   theme_mode: 'dark', primary_set: 'custom', primary_hex: '#3366CC', secondary_hex: '#00FF00',
@@ -36,6 +37,18 @@ describe('shop themes', () => {
     expect(properties.get('--on-accent')).toBe('#FFFFFF');
     expect(properties.get('--text-primary')).toBe('#E7EDF9');
     expect(properties.get('--cut-soft')).toBe('rgba(0, 255, 0, 0.24)');
+  });
+
+  it('restores a cached theme only for the matching shop', () => {
+    const theme = themeFromApi(apiTheme)!;
+    const root = document.createElement('html');
+    cacheTheme('SHOP', theme);
+
+    expect(applyCachedTheme(root, 'SHOP')).toBe(true);
+    expect(root.dataset.theme).toBe('dark');
+    expect(root.style.getPropertyValue('--accent')).toBe('#3366CC');
+    expect(applyCachedTheme(root, 'OTHER-SHOP')).toBe(false);
+    sessionStorage.clear();
   });
 
   it('rejects invalid theme values without applying them', () => {

@@ -60,35 +60,38 @@ export class ExcelService {
       if (ingredientsSheet) {
         const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ingredientsSheet, { defval: null });
         for (const row of rows) {
-          const itemCode = String(row.item_code ?? row.code ?? '').trim();
-          if (!itemCode) continue;
-          const result = await client.query(
-            `INSERT INTO dailywell.ingredients_catalog
-             (item_code, shop_code, item_name, item_scope, purchase_unit, purchase_cost_thb,
-              pack_to_recipe_qty, recipe_unit, yield_percent, image_url)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-             ON CONFLICT (item_code) DO UPDATE SET
-               item_name=EXCLUDED.item_name,
-               item_scope=EXCLUDED.item_scope,
-               purchase_unit=EXCLUDED.purchase_unit,
-               purchase_cost_thb=EXCLUDED.purchase_cost_thb,
-               pack_to_recipe_qty=EXCLUDED.pack_to_recipe_qty,
-               recipe_unit=EXCLUDED.recipe_unit,
-               yield_percent=EXCLUDED.yield_percent,
-               image_url=EXCLUDED.image_url,
-               is_deleted=FALSE,
-               updated_at=NOW()
-             WHERE dailywell.ingredients_catalog.shop_code=EXCLUDED.shop_code
-             RETURNING item_code`,
-            [
-              itemCode, context.shopCode, String(row.item_name ?? itemCode),
-              String(row.item_scope ?? 'INGREDIENT').toUpperCase(),
-              String(row.purchase_unit ?? 'kg'), Number(row.purchase_cost_thb ?? 0),
-              Number(row.pack_to_recipe_qty ?? 1000), String(row.recipe_unit ?? 'g'),
-              Number(row.yield_percent ?? 100), row.image_url ? String(row.image_url) : null,
-            ],
-          );
-          if (!result.rows.length) throw new BadRequestException('Ingredient code is already in use');
+          const ingredientId = String(row.ingredient_id ?? '').trim();
+          if (ingredientId && !/^[1-9][0-9]*$/.test(ingredientId)) throw new BadRequestException('Invalid ingredient ID in Excel');
+          const values = [
+            String(row.item_name ?? '').trim(),
+            String(row.item_scope ?? 'INGREDIENT').toUpperCase(),
+            String(row.purchase_unit ?? 'kg'),
+            Number(row.purchase_cost_thb ?? 0),
+            Number(row.pack_to_recipe_qty ?? 1000),
+            String(row.recipe_unit ?? 'g'),
+            Number(row.yield_percent ?? 100),
+            row.image_url ? String(row.image_url) : null,
+          ];
+          if (!values[0]) throw new BadRequestException('Ingredient name is required');
+          const result = ingredientId
+            ? await client.query(
+                `UPDATE dailywell.ingredients_catalog
+                 SET item_name=$3, item_scope=$4, purchase_unit=$5, purchase_cost_thb=$6,
+                     pack_to_recipe_qty=$7, recipe_unit=$8, yield_percent=$9, image_url=$10,
+                     is_deleted=FALSE, updated_at=NOW()
+                 WHERE ingredient_id=$1 AND shop_code=$2
+                 RETURNING ingredient_id`,
+                [ingredientId, context.shopCode, ...values],
+              )
+            : await client.query(
+                `INSERT INTO dailywell.ingredients_catalog
+                 (shop_code, item_name, item_scope, purchase_unit, purchase_cost_thb,
+                  pack_to_recipe_qty, recipe_unit, yield_percent, image_url)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+                 RETURNING ingredient_id`,
+                [context.shopCode, ...values],
+              );
+          if (!result.rows.length) throw new BadRequestException('Ingredient ID not found in this shop');
         }
       }
 
@@ -96,36 +99,39 @@ export class ExcelService {
       if (menuSheet) {
         const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(menuSheet, { defval: null });
         for (const row of rows) {
-          const menuCode = String(row.menu_code ?? '').trim();
-          if (!menuCode) continue;
-          const result = await client.query(
-            `INSERT INTO dailywell.menu_items
-             (menu_code, shop_code, menu_name, category, container_type, serving_unit,
-              pos_price_thb, delivery_price_thb, target_gp_percent, image_url, is_active)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-             ON CONFLICT (menu_code) DO UPDATE SET
-               menu_name=EXCLUDED.menu_name,
-               category=EXCLUDED.category,
-               container_type=EXCLUDED.container_type,
-               serving_unit=EXCLUDED.serving_unit,
-               pos_price_thb=EXCLUDED.pos_price_thb,
-               delivery_price_thb=EXCLUDED.delivery_price_thb,
-               target_gp_percent=EXCLUDED.target_gp_percent,
-               image_url=EXCLUDED.image_url,
-               is_active=EXCLUDED.is_active,
-               is_deleted=FALSE,
-               updated_at=NOW()
-             WHERE dailywell.menu_items.shop_code=EXCLUDED.shop_code
-             RETURNING menu_code`,
-            [
-              menuCode, context.shopCode, String(row.menu_name ?? menuCode),
-              String(row.category ?? 'OTHER'), String(row.container_type ?? 'BOX'),
-              String(row.serving_unit ?? 'กล่อง'), Number(row.pos_price_thb ?? 65),
-              Number(row.delivery_price_thb ?? 75), Number(row.target_gp_percent ?? 49.47),
-              row.image_url ? String(row.image_url) : null, row.is_active !== false,
-            ],
-          );
-          if (!result.rows.length) throw new BadRequestException('Menu code is already in use');
+          const menuId = String(row.menu_id ?? '').trim();
+          if (menuId && !/^[1-9][0-9]*$/.test(menuId)) throw new BadRequestException('Invalid menu ID in Excel');
+          const values = [
+            String(row.menu_name ?? '').trim(),
+            String(row.category ?? 'OTHER'),
+            String(row.container_type ?? 'BOX'),
+            String(row.serving_unit ?? 'กล่อง'),
+            Number(row.pos_price_thb ?? 65),
+            Number(row.delivery_price_thb ?? 75),
+            Number(row.target_gp_percent ?? 49.47),
+            row.image_url ? String(row.image_url) : null,
+            row.is_active !== false,
+          ];
+          if (!values[0]) throw new BadRequestException('Menu name is required');
+          const result = menuId
+            ? await client.query(
+                `UPDATE dailywell.menu_items
+                 SET menu_name=$3, category=$4, container_type=$5, serving_unit=$6,
+                     pos_price_thb=$7, delivery_price_thb=$8, target_gp_percent=$9,
+                     image_url=$10, is_active=$11, is_deleted=FALSE, updated_at=NOW()
+                 WHERE menu_id=$1 AND shop_code=$2
+                 RETURNING menu_id`,
+                [menuId, context.shopCode, ...values],
+              )
+            : await client.query(
+                `INSERT INTO dailywell.menu_items
+                 (shop_code, menu_name, category, container_type, serving_unit,
+                  pos_price_thb, delivery_price_thb, target_gp_percent, image_url, is_active)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+                 RETURNING menu_id`,
+                [context.shopCode, ...values],
+              );
+          if (!result.rows.length) throw new BadRequestException('Menu ID not found in this shop');
         }
       }
 
@@ -144,23 +150,33 @@ export class ExcelService {
   async exportWorkbook(context: AuthContext) {
     this.assertManager(context);
     const ingredients = await this.database.query(
-      `SELECT item_code, item_name, item_scope, purchase_unit, purchase_cost_thb,
+      `SELECT ingredient_id, item_name, item_scope, purchase_unit, purchase_cost_thb,
               pack_to_recipe_qty, recipe_unit, yield_percent, image_url
        FROM dailywell.ingredients_catalog WHERE shop_code=$1 AND is_deleted=FALSE
-       ORDER BY item_code`,
+       ORDER BY ingredient_id`,
       [context.shopCode],
     );
     const menus = await this.database.query(
-      `SELECT menu_code, menu_name, category, container_type, serving_unit,
+      `SELECT menu_id, menu_name, category, container_type, serving_unit,
               pos_price_thb, delivery_price_thb, target_gp_percent, image_url, is_active
        FROM dailywell.menu_items WHERE shop_code=$1 AND is_deleted=FALSE
-       ORDER BY menu_code`,
+       ORDER BY menu_id`,
       [context.shopCode],
     );
 
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(ingredients.rows), 'Ingredients');
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(menus.rows), 'Menus');
+    const ingredientSheet = XLSX.utils.json_to_sheet(ingredients.rows.map((row) => ({
+      ...row,
+      ingredient_id: String(row.ingredient_id),
+    })));
+    const menuSheet = XLSX.utils.json_to_sheet(menus.rows.map((row) => ({
+      ...row,
+      menu_id: String(row.menu_id),
+    })));
+    ingredientSheet['!cols'] = [{ hidden: true }, ...Array(Math.max(0, Object.keys(ingredients.rows[0] ?? {}).length - 1)).fill({})];
+    menuSheet['!cols'] = [{ hidden: true }, ...Array(Math.max(0, Object.keys(menus.rows[0] ?? {}).length - 1)).fill({})];
+    XLSX.utils.book_append_sheet(workbook, ingredientSheet, 'Ingredients');
+    XLSX.utils.book_append_sheet(workbook, menuSheet, 'Menus');
 
     const buffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'buffer' });
     await this.database.query(

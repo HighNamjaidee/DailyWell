@@ -5,12 +5,14 @@ import { Delete, LockKeyhole, Printer, RefreshCw, ShieldCheck } from 'lucide-rea
 import { apiRequest, getSession, type AuthSession } from '@/lib/api';
 
 type Operator = { user_code: string; full_name: string; role_code: string };
-type Shift = { shift_code: string; status: string; opened_at: string; opened_by_name?: string } | null;
+type Shift = { status: string; opened_at: string; opened_by_name?: string } | null;
 
 const roleLabels: Record<string, string> = {
+  SUPER_ADMIN: 'ผู้ดูแลระบบ',
   OWNER: 'เจ้าของร้าน',
   MANAGER: 'ผู้จัดการ',
   CASHIER: 'แคชเชียร์',
+  KITCHEN_PREP: 'พนักงานครัว',
 };
 
 export function PosPinLock({ onUnlock }: { onUnlock: (session: AuthSession, roleViewAccessToken?: string) => void }) {
@@ -111,7 +113,7 @@ export function PosPinLock({ onUnlock }: { onUnlock: (session: AuthSession, role
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-lg font-bold sm:text-xl">POS Terminal Lock</h1>
-                <span className="rounded-full border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-1 text-xs font-semibold">{session?.user.shopCode} · {branch}</span>
+                <span className="rounded-full border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-1 text-xs font-semibold">สาขา {branch}</span>
               </div>
               <p className="text-xs text-[var(--text-secondary)]">เครื่อง POS ประจำสาขา · Session ผูกกับร้านและสาขานี้</p>
             </div>
@@ -131,7 +133,6 @@ export function PosPinLock({ onUnlock }: { onUnlock: (session: AuthSession, role
                   <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${shift ? 'bg-emerald-500/15 text-emerald-700' : 'bg-amber-500/15 text-amber-800'}`}>
                     {shift ? 'กะเปิดอยู่' : 'ยังไม่เปิดกะ'}
                   </span>
-                  <p className="mt-2 text-[11px] text-[var(--text-secondary)]">{shift?.shift_code ?? 'ไม่มี Shift ปัจจุบัน'}</p>
                 </div>
               </div>
               <h2 className="mt-5 text-xl font-bold">ปลดล็อก POS / สลับผู้ปฏิบัติงาน</h2>
@@ -149,7 +150,7 @@ export function PosPinLock({ onUnlock }: { onUnlock: (session: AuthSession, role
                     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] font-bold text-[var(--accent)]">{operator.full_name.trim().charAt(0)}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold">{operator.full_name}</span>
-                      <span className="text-xs text-[var(--text-secondary)]">{roleLabels[operator.role_code] ?? operator.role_code}</span>
+                      <span className="text-xs text-[var(--text-secondary)]">{roleLabels[operator.role_code] ?? 'พนักงาน'}</span>
                     </span>
                     {selectedCode === operator.user_code && <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--accent)]" />}
                   </button>
@@ -169,7 +170,7 @@ export function PosPinLock({ onUnlock }: { onUnlock: (session: AuthSession, role
               <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[var(--accent)] font-bold text-[var(--on-accent)]">{selected?.full_name.trim().charAt(0) ?? '?'}</div>
               <div className="min-w-0">
                 <h2 className="truncate font-bold">{selected?.full_name ?? 'เลือกผู้ปฏิบัติงาน'}</h2>
-                <p className="text-xs text-[var(--text-secondary)]">{selected ? `${selected.role_code} · สิทธิ์ตามบทบาทในระบบ` : 'เลือกชื่อจากรายชื่อพนักงาน'}</p>
+                <p className="text-xs text-[var(--text-secondary)]">{selected ? `${roleLabels[selected.role_code] ?? 'พนักงาน'} · สิทธิ์ตามบทบาทในระบบ` : 'เลือกชื่อจากรายชื่อพนักงาน'}</p>
               </div>
             </div>
             {error && <p role="alert" className="mt-4 rounded-xl border border-red-300 bg-red-50 p-3 text-sm font-semibold text-red-800">{error}</p>}
@@ -193,7 +194,7 @@ export function PosPinLock({ onUnlock }: { onUnlock: (session: AuthSession, role
           </section>
         </div>
         <footer className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
-          <span>DailyWell POS · {session?.user.shopCode} / {branch}</span>
+          <span>DailyWell POS · สาขา {branch}</span>
           <span>ทุกการสลับผู้ปฏิบัติงานจะถูกบันทึกใน Audit Log</span>
         </footer>
       </div>

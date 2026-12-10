@@ -42,6 +42,13 @@ export class OrdersController {
     return this.orders.createPosOrder(request.user, body);
   }
 
+  @Post('pos/verify-slip')
+  @UseGuards(RolesGuard)
+  @Roles('OWNER', 'MANAGER', 'CASHIER', 'SUPER_ADMIN')
+  verifySlip(@Req() request: any, @Body() body: Record<string, unknown>) {
+    return this.orders.verifySlip(request.user, body);
+  }
+
   @Post('pos/shifts/open')
   @UseGuards(RolesGuard)
   @Roles('OWNER', 'MANAGER', 'CASHIER')

@@ -1,8 +1,55 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/jwt-auth.guard.js';
 import { Roles } from '../common/rbac.decorator.js';
 import { RolesGuard } from '../common/rbac.guard.js';
 import { ShopProfileService } from './shop-profile.service.js';
+
+@UseGuards(JwtAuthGuard)
+@Controller('shops')
+export class ShopPaymentController {
+  constructor(private readonly shops: ShopProfileService) {}
+
+  @Get(':shopId/payment-settings')
+  @UseGuards(RolesGuard)
+  @Roles('OWNER', 'MANAGER', 'SUPER_ADMIN')
+  getPaymentSettings(@Req() request: any, @Param('shopId') shopId: string) {
+    return this.shops.getPaymentSettings(request.user, shopId);
+  }
+
+  @Put(':shopId/payment-settings')
+  @UseGuards(RolesGuard)
+  @Roles('OWNER', 'SUPER_ADMIN')
+  putPaymentSettings(@Req() request: any, @Param('shopId') shopId: string, @Body() body: Record<string, unknown>) {
+    return this.shops.putPaymentSettings(request.user, shopId, body);
+  }
+}
+
+@UseGuards(JwtAuthGuard)
+@Controller('system/slip-verification')
+export class SystemSlipVerificationController {
+  constructor(private readonly shops: ShopProfileService) {}
+
+  @Get('status')
+  @UseGuards(RolesGuard)
+  @Roles('OWNER', 'MANAGER', 'CASHIER', 'SUPER_ADMIN')
+  status(@Req() request: any) {
+    return this.shops.getSlipVerificationStatus(request.user);
+  }
+
+  @Get()
+  @UseGuards(RolesGuard)
+  @Roles('SUPER_ADMIN')
+  get(@Req() request: any) {
+    return this.shops.getSlipVerificationSettings(request.user);
+  }
+
+  @Put()
+  @UseGuards(RolesGuard)
+  @Roles('SUPER_ADMIN')
+  put(@Req() request: any, @Body() body: Record<string, unknown>) {
+    return this.shops.putSlipVerificationSettings(request.user, body);
+  }
+}
 
 @UseGuards(JwtAuthGuard)
 @Controller('tenants/current')

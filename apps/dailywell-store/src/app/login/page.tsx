@@ -86,7 +86,7 @@ export default function LoginPage() {
             <div className="flex items-center gap-2.5">
               <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[var(--border-soft)] bg-[var(--bg-subtle)] text-xs font-bold text-[var(--text-muted)]">2</div>
               <div>
-                <p className="text-xs font-bold text-[var(--text-muted)] sm:text-sm">เลือกรหัสร้านค้าและสาขา</p>
+                <p className="text-xs font-bold text-[var(--text-muted)] sm:text-sm">เลือกร้านค้าและสาขา</p>
                 <p className="hidden text-[11px] text-[var(--text-muted)] sm:block">แสดงเฉพาะสิทธิ์ที่ได้รับอนุญาต</p>
               </div>
             </div>
@@ -106,7 +106,7 @@ export default function LoginPage() {
               </span>
               <h1 className="text-xl font-bold tracking-tight sm:text-2xl">เข้าสู่ระบบ DailyWell</h1>
               <p className="text-xs text-[var(--text-secondary)] sm:text-sm">
-                กรุณายืนยันตัวตนก่อน เพื่อเลือกรหัสร้านค้าและสาขาของคุณในขั้นตอนถัดไป
+                กรุณายืนยันตัวตนก่อน เพื่อเลือกร้านค้าและสาขาของคุณในขั้นตอนถัดไป
               </p>
             </div>
 

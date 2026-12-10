@@ -55,13 +55,21 @@
 ### วัตถุดิบและบรรจุภัณฑ์
 
 - `GET /api/v1/ingredients` ส่งรายการของร้านปัจจุบัน โดยแยกชนิดด้วย `item_scope` (`INGREDIENT` หรือ `PACKAGING`) และซ่อนต้นทุนจาก `CASHIER`/`KITCHEN_PREP`
-- `POST /api/v1/ingredients` และ `PATCH /api/v1/ingredients/:itemCode` สงวนให้ `OWNER` และ `SUPER_ADMIN`; รหัสและชนิดรายการแก้ไขไม่ได้หลังสร้าง
+- `POST /api/v1/ingredients` และ `PATCH /api/v1/ingredients/:ingredientId` สงวนให้ `OWNER` และ `SUPER_ADMIN`; ระบบสร้าง numeric ID และไม่รับรหัสรายการจากผู้เรียก
+
+### รหัสธุรกิจและ ID ภายใน
+
+- ใช้รหัสธุรกิจเฉพาะสาขา (`BR-0001`), โปรโมชัน (`PROMO-0001`), ออเดอร์ (`ORD-0001`) และพนักงาน (`EMP-0001`); ตัวนับแยกตามร้านและประเภท และไม่ reset จุดสร้างสาขายังไม่มี API ในปัจจุบัน
+- หมวดหมู่ แท็ก เมนู วัตถุดิบ สมาชิก แพ็กเกจ ธีม กะ รายงานปิดกะ และบัญชีรับเงินใช้ numeric ID ภายใน โดย migration รักษาความสัมพันธ์กับข้อมูลเดิม
+- `shop_code` และ `plan_code` คงไว้เป็นข้อมูลภายในสำหรับ tenancy และสิทธิ์ แต่ไม่แสดงในหน้าจอผู้ใช้
+- รหัสออเดอร์จากแพลตฟอร์ม Delivery คงไว้เป็นข้อมูลอ้างอิงสำหรับจับคู่และตรวจสอบ settlement แต่ไม่แสดงในหน้าจอ
+- ใช้ migration ตามลำดับด้วย `pnpm prisma:deploy`; migration identifier เป็นแบบ forward-only และไม่แก้ initial migration
 
 ### LINE LIFF
 
 - ตั้ง `LINE_LOGIN_CHANNEL_ID` ให้ตรงกับ LINE Login channel ที่ออก ID token และเปิด scope `openid` ใน LIFF
 - `POST /api/v1/liff/auth` และ `POST /api/v1/liff/register` รับ `id_token`; `GET /api/v1/liff/me` และ `POST /api/v1/liff/coupons/redeem` ต้องส่ง `Authorization: Bearer <LINE ID token>`
-- ระบบตรวจ ID token กับ LINE และกำหนดสมาชิกจากบัญชี LINE ที่ผูกไว้ ไม่ใช้ `member_code` จากผู้เรียกเป็นหลักฐานยืนยันตัวตน
+- ระบบตรวจ ID token กับ LINE และกำหนดสมาชิกจากบัญชี LINE ที่ผูกไว้ ไม่ใช้ ID สมาชิกจากผู้เรียกเป็นหลักฐานยืนยันตัวตน
 - สมัครสมาชิกใหม่ด้วยบัญชี LINE และเบอร์โทรติดต่อโดยไม่ส่ง SMS; เบอร์โทรไม่ได้รับการยืนยันและใช้ยืนยันสิทธิ์ไม่ได้
 - หากเบอร์โทรตรงกับสมาชิกเดิม ระบบจะไม่ผูกบัญชีโดยอัตโนมัติ ต้องมีกระบวนการตรวจสอบโดยร้านแยกต่างหาก
 - แพ็กเกจที่ `cross_branch_valid=false` ยังแลกผ่าน LIFF ไม่ได้ เพราะยังไม่มีข้อมูลสาขาต้นทางให้ตรวจสอบ

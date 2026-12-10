@@ -23,20 +23,20 @@ export class ReportsService {
            SELECT count(*) AS missing FROM dailywell.pos_order_items i
            JOIN today_orders o ON o.order_id=i.order_id
            WHERE NOT EXISTS (SELECT 1 FROM dailywell.recipe_bom b
-             WHERE b.shop_code=o.shop_code AND b.menu_code=i.menu_code AND b.is_deleted=FALSE)
+             WHERE b.shop_code=o.shop_code AND b.menu_id=i.menu_id AND b.is_deleted=FALSE)
            OR EXISTS (SELECT 1 FROM dailywell.recipe_bom b
-             WHERE b.shop_code=o.shop_code AND b.menu_code=i.menu_code AND b.is_deleted=FALSE
+             WHERE b.shop_code=o.shop_code AND b.menu_id=i.menu_id AND b.is_deleted=FALSE
                AND NOT EXISTS (SELECT 1 FROM dailywell.stock_movements m
                  WHERE m.shop_code=o.shop_code AND m.branch_code=o.branch_code AND m.reference_code=o.order_code
-                   AND m.item_code=b.item_code AND m.is_deleted=FALSE
+                   AND m.ingredient_id=b.ingredient_id AND m.is_deleted=FALSE
                    AND m.movement_type=CASE WHEN i.customer_note='PROMO_FREE' THEN 'PROMO_FREE_DEDUCT' ELSE 'SALE_DEDUCT' END
-                   AND m.note='BOM deduction for ' || i.menu_code))
+                   AND m.note='BOM deduction for ' || i.menu_id))
          ), costs AS (
            SELECT COALESCE(sum(-m.qty_delta * ing.purchase_cost_thb / NULLIF(ing.pack_to_recipe_qty,0)),0) AS total,
-             count(*) FILTER (WHERE ing.item_code IS NULL OR ing.is_deleted OR ing.purchase_cost_thb<=0 OR m.qty_delta>=0) AS invalid
+             count(*) FILTER (WHERE ing.ingredient_id IS NULL OR ing.is_deleted OR ing.purchase_cost_thb<=0 OR m.qty_delta>=0) AS invalid
            FROM today_orders o JOIN dailywell.stock_movements m ON m.shop_code=o.shop_code AND m.branch_code=o.branch_code
              AND m.reference_code=o.order_code AND m.movement_type IN ('SALE_DEDUCT','PROMO_FREE_DEDUCT') AND m.is_deleted=FALSE
-           LEFT JOIN dailywell.ingredients_catalog ing ON ing.item_code=m.item_code AND ing.shop_code=o.shop_code
+           LEFT JOIN dailywell.ingredients_catalog ing ON ing.ingredient_id=m.ingredient_id AND ing.shop_code=o.shop_code
          )
          SELECT (SELECT count(*) FROM today_orders) AS order_count,
            (SELECT COALESCE(sum(net_total_thb),0) FROM today_orders) AS net_sales_thb,

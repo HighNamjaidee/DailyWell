@@ -2,15 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CreditCard, Save, Upload } from 'lucide-react';
+import { CreditCard, Save } from 'lucide-react';
 import { apiRequest, getSession } from '@/lib/api';
 
 type Branch = { branch_code: string; branch_name: string };
 type Account = {
   account_id?: number;
-  account_rule_id?: string;
   branch_name?: string;
-  promptpay_type: 'PHONE' | 'NATIONAL_ID' | 'EWALLET' | 'NONE';
+  promptpay_type: 'PHONE' | 'NATIONAL_ID' | 'NATID' | 'EWALLET' | 'NONE';
   promptpay_id: string;
   bank_name: string;
   bank_account_no: string;
@@ -30,8 +29,6 @@ export default function PaymentSettingsPage() {
   });
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
-  const [uploadingQr, setUploadingQr] = useState(false);
-  const [qrFile, setQrFile] = useState<File | null>(null);
 
   useEffect(() => {
     const session = getSession();
@@ -67,35 +64,23 @@ export default function PaymentSettingsPage() {
       .catch((error) => setMessage(error instanceof Error ? error.message : 'โหลดบัญชีรับเงินไม่สำเร็จ'));
   }, [selectedBranch]);
 
-  async function uploadQr() {
-    if (!selectedBranch) { setMessage('กรุณาเลือกสาขา'); return; }
-    if (!qrFile) { setMessage('กรุณาเลือกไฟล์ QR ก่อนอัปโหลด'); return; }
-    setUploadingQr(true); setMessage('');
-    try {
-      const form = new FormData();
-      form.append('file', qrFile);
-      const result = await apiRequest<{ qr_payload_or_url: string }>(
-        `/branches/${encodeURIComponent(selectedBranch)}/payment-accounts/qr-upload`,
-        { method: 'POST', body: form },
-      );
-      setAccount((current) => ({ ...current, qr_payload_or_url: result.qr_payload_or_url }));
-      setMessage('อัปโหลด QR ไปยัง Cloudinary และบันทึก URL แล้ว');
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'อัปโหลด QR ไม่สำเร็จ');
-    } finally {
-      setUploadingQr(false);
-    }
-  }
-
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (!selectedBranch) { setMessage('กรุณาเลือกสาขา'); return; }
+    const promptpayId = account.promptpay_id.replace(/[^0-9]/g, '');
+    if (account.promptpay_type === 'PHONE' && promptpayId && promptpayId.length !== 10) {
+      setMessage('เบอร์พร้อมเพย์ต้องมี 10 หลัก'); return;
+    }
+    if ((account.promptpay_type === 'NATIONAL_ID' || account.promptpay_type === 'NATID') && promptpayId && promptpayId.length !== 13) {
+      setMessage('เลขบัตรประชาชนพร้อมเพย์ต้องมี 13 หลัก'); return;
+    }
     setSaving(true); setMessage('');
     try {
-      await apiRequest(`/branches/${encodeURIComponent(selectedBranch)}/payment-accounts`, {
+      const saved = await apiRequest<Account[]>(`/branches/${encodeURIComponent(selectedBranch)}/payment-accounts`, {
         method: 'PUT',
         body: JSON.stringify({ accounts: [account] }),
       });
+      if (saved[0]) setAccount(saved[0]);
       setMessage('บันทึกช่องทางการจ่ายเงินแล้ว');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'บันทึกไม่สำเร็จ');
@@ -116,18 +101,6 @@ export default function PaymentSettingsPage() {
           <label className="text-sm font-semibold">ชื่อบัญชี<input className={inputClass} value={account.bank_account_name} onChange={(event) => setAccount({ ...account, bank_account_name: event.target.value })} /></label>
           <label className="text-sm font-semibold">ประเภทพร้อมเพย์<select className={inputClass} value={account.promptpay_type} onChange={(event) => setAccount({ ...account, promptpay_type: event.target.value as Account['promptpay_type'] })}><option value="PHONE">เบอร์โทรศัพท์</option><option value="NATIONAL_ID">เลขบัตรประชาชน</option><option value="EWALLET">อีวอลเล็ต</option><option value="NONE">ไม่ระบุ</option></select></label>
           <label className="text-sm font-semibold">หมายเลขพร้อมเพย์<input className={inputClass} value={account.promptpay_id} onChange={(event) => setAccount({ ...account, promptpay_id: event.target.value })} /></label>
-          <div className="text-sm font-semibold sm:col-span-2">อัปโหลด QR Payload
-            <div className="mt-1.5 flex flex-wrap items-center gap-3">
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={(event) => setQrFile(event.target.files?.[0] ?? null)}
-                className="h-11 min-w-0 flex-1 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
-              />
-              <button type="button" disabled={uploadingQr || !qrFile} onClick={() => void uploadQr()} className="dw-primary flex h-11 items-center gap-2 px-4 text-sm font-semibold"><Upload className="h-4 w-4" />{uploadingQr ? 'กำลังอัปโหลด...' : 'อัปโหลด QR'}</button>
-            </div>
-            {account.qr_payload_or_url && <a href={account.qr_payload_or_url} target="_blank" rel="noreferrer" className="mt-2 block text-xs text-[var(--accent)] underline">ดู QR ที่บันทึกไว้</a>}
-          </div>
           <label className="text-sm font-semibold">สถานะ<select className={inputClass} value={account.status} onChange={(event) => setAccount({ ...account, status: event.target.value as Account['status'] })}><option value="ACTIVE">ACTIVE</option><option value="STANDBY">STANDBY</option><option value="INACTIVE">INACTIVE</option></select></label>
         </div>
         <button type="submit" disabled={saving} className="dw-primary mt-5 flex h-11 items-center gap-2 px-5 text-sm font-semibold"><Save className="h-4 w-4" />{saving ? 'กำลังบันทึก...' : 'บันทึกช่องทางชำระเงิน'}</button>

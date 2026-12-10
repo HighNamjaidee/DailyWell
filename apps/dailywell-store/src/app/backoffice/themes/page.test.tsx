@@ -10,7 +10,9 @@ vi.mock('@/lib/api', () => ({ apiRequest: vi.fn(), getSession: vi.fn() }));
 vi.mock('@/lib/theme', () => ({
   applyTheme: vi.fn(),
   buildCustomBrandScale: vi.fn(),
+  cacheTheme: vi.fn(),
   primaryPresets: { emerald: { name: 'Emerald', hex: '#50C878' } },
+  themeFromApi: vi.fn(),
 }));
 
 describe('theme settings access', () => {

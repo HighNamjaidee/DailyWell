@@ -35,6 +35,24 @@
   --shadow-card: 0 14px 32px -12px var(--brown-shadow-soft), 0 4px 12px -4px var(--brown-shadow-faint);
   --shadow-elem: 0 6px 16px -6px var(--brown-shadow-soft);
   --base-font-size: 16px;
+  --dw-shell-brand-dark: var(--brand-950);
+  --dw-shell-brand-primary: var(--accent);
+  --dw-shell-brand-mid: var(--brand-500);
+  --dw-shell-brand-soft: color-mix(in srgb, var(--accent) 12%, var(--bg-surface));
+  --dw-shell-brand-tint: color-mix(in srgb, var(--accent) 18%, var(--bg-surface));
+  --dw-shell-topbar-start: var(--brand-700);
+  --dw-shell-topbar-bg: var(--brand-600);
+  --dw-shell-topbar-text: var(--brand-50);
+  --dw-shell-topbar-control-border: color-mix(in srgb, var(--dw-shell-topbar-text) 24%, transparent);
+  --dw-shell-topbar-control-bg: color-mix(in srgb, var(--dw-shell-topbar-text) 10%, transparent);
+  --dw-shell-topbar-control-hover: color-mix(in srgb, var(--dw-shell-topbar-text) 20%, transparent);
+  --dw-shell-topbar-muted: color-mix(in srgb, var(--dw-shell-topbar-text) 72%, transparent);
+  --dw-shell-surface-bg: var(--bg-app);
+  --dw-shell-surface-card: var(--bg-surface);
+  --dw-shell-surface-warm: var(--bg-subtle);
+  --dw-shell-surface-border: var(--border-soft);
+  --dw-shell-surface-text: var(--text-primary);
+  --dw-shell-surface-muted: var(--text-secondary);
 }
 
 [data-theme="dark"] {
@@ -50,6 +68,8 @@
   --rim-light: inset 0 1px 0 color-mix(in srgb, var(--brand-50) 12%, transparent);
   --shadow-card: 0 18px 38px -12px rgba(0, 0, 0, 0.82), 0 6px 16px -6px color-mix(in srgb, var(--brand-600) 18%, transparent);
   --shadow-elem: 0 8px 22px -6px rgba(0, 0, 0, 0.72);
+  --dw-shell-topbar-start: var(--brand-900);
+  --dw-shell-topbar-bg: var(--brand-800);
 }
 
 * { box-sizing: border-box; }
@@ -110,4 +130,60 @@ button, input, select, textarea { font: inherit; }
   border: 1px solid var(--cut-border);
   opacity: 0.72;
   transition: transform 180ms ease, opacity 180ms ease;
+}
+
+.dw-backoffice-shell {
+  background: var(--dw-shell-surface-bg);
+  color: var(--dw-shell-surface-text);
+  font-family: "DM Sans", "Noto Sans Thai", sans-serif;
+}
+
+.dw-shell-topbar {
+  background: linear-gradient(90deg, var(--dw-shell-topbar-start), var(--dw-shell-topbar-bg));
+}
+
+@media print {
+  @page { margin: 12mm; }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  [data-recipe-print] {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: white !important;
+    color: black !important;
+    backdrop-filter: none !important;
+  }
+
+  [data-recipe-print] > section {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    max-width: none !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: white !important;
+    box-shadow: none !important;
+  }
+
+  [data-recipe-print] > section > *:not(article) {
+    display: none !important;
+  }
+
+  [data-recipe-print] article,
+  [data-recipe-print] article * {
+    visibility: visible !important;
+  }
+
+  [data-recipe-print] article {
+    display: block !important;
+    color: black !important;
+  }
 }

@@ -23,6 +23,8 @@ describe('shop settings', () => {
     window.addEventListener('dailywell-shop-profile-change', changed);
     render(<ShopSettingsPage />);
     fireEvent.change(await screen.findByLabelText('ชื่อร้าน'), { target: { value: 'New Shop' } });
+    expect(screen.queryByText(/รหัสร้าน/)).toBeNull();
+    expect(screen.queryByText('SHOP-A')).toBeNull();
     fireEvent.change(screen.getByLabelText('URL ไอคอนร้าน'), { target: { value: 'https://images.example.test/logo.png' } });
     expect(screen.getByRole('img', { name: 'ตัวอย่างไอคอนร้าน' }).getAttribute('src')).toBe('https://images.example.test/logo.png');
     fireEvent.click(screen.getByRole('button', { name: 'บันทึกข้อมูล' }));

@@ -1,10 +1,13 @@
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import pg from 'pg';
+import { createHash } from 'node:crypto';
 import { DatabaseService } from '../database/database.service.js';
 import { PromosService } from '../promos/promos.service.js';
+import { decryptSecret } from '../common/secret-encryption.js';
+import { nextRunningCode } from '../common/running-numbers.js';
 
 interface AuthContext { userCode: string; shopCode: string; role: string; branchCode: string }
-interface OrderItemInput { menu_code: string; qty?: number; order_qty?: number; customer_note?: string }
+interface OrderItemInput { menu_id: string; qty?: number; order_qty?: number; customer_note?: string }
 
 @Injectable()
 export class OrdersService {
@@ -29,20 +32,19 @@ export class OrdersService {
 
     return this.database.transaction(async (client) => {
       await this.ensureBranch(client, context.shopCode, branchCode);
-      const reviewCode = `REV-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      const memberId = await this.resolveMemberId(client, context.shopCode, body.member_id);
 
       const review = await client.query(
         `INSERT INTO dailywell.customer_order_reviews
-         (review_code, shop_code, branch_code, member_code, customer_name,
+         (shop_code, branch_code, member_id, customer_name,
           payment_method, pkg_promo_code, subtotal_thb, discount_thb,
           pkg_promo_thb, net_total_thb, status)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'DRAFT')
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'DRAFT')
          RETURNING *`,
         [
-          reviewCode,
           context.shopCode,
           branchCode,
-          body.member_code ?? null,
+          memberId,
           body.customer_name ?? 'ลูกค้าทั่วไป',
           body.payment_method ?? 'PROMPTPAY_TRANSFER',
           body.pkg_promo_code ?? null,
@@ -55,43 +57,43 @@ export class OrdersService {
       const reviewId = Number(review.rows[0].review_id);
 
       const cart: Array<{
-        menuCode: string;
+        menuId: string;
         quantity: number;
         unitPrice: number;
       }> = [];
       let subtotal = 0;
       for (const input of items) {
         const qty = Number(input.qty ?? input.order_qty ?? 1);
-        if (!input.menu_code || !Number.isInteger(qty) || qty < 1)
+        if (!input.menu_id || !/^[1-9][0-9]*$/.test(input.menu_id) || !Number.isInteger(qty) || qty < 1)
           throw new BadRequestException('Invalid order item');
 
         const menu = await client.query(
-          `SELECT menu_code, menu_name, serving_unit, pos_price_thb
+          `SELECT menu_id, menu_name, serving_unit, pos_price_thb
            FROM dailywell.menu_items
-           WHERE shop_code = $1 AND menu_code = $2 AND is_active = TRUE AND is_deleted = FALSE`,
-          [context.shopCode, input.menu_code],
+           WHERE shop_code = $1 AND menu_id = $2 AND is_active = TRUE AND is_deleted = FALSE`,
+          [context.shopCode, input.menu_id],
         );
         if (!menu.rows.length)
-          throw new BadRequestException(`Menu not found: ${input.menu_code}`);
+          throw new BadRequestException('Menu not found');
 
         const row = menu.rows[0] as Record<string, unknown>;
         const price = Number(row.pos_price_thb);
         const lineTotal = price * qty;
         subtotal += lineTotal;
         cart.push({
-          menuCode: input.menu_code,
+          menuId: input.menu_id,
           quantity: qty,
           unitPrice: price,
         });
 
         await client.query(
           `INSERT INTO dailywell.customer_order_review_items
-           (review_id, menu_code, menu_name, serving_unit, unit_price_thb,
+           (review_id, menu_id, menu_name, serving_unit, unit_price_thb,
             order_qty, customer_note, review_action, line_total_thb)
            VALUES ($1,$2,$3,$4,$5,$6,$7,'KEEP',$8)`,
           [
             reviewId,
-            input.menu_code,
+            input.menu_id,
             row.menu_name,
             row.serving_unit,
             price,
@@ -119,7 +121,6 @@ export class OrdersService {
 
       return {
         review_id: reviewId,
-        review_code: reviewCode,
         branch_code: branchCode,
         subtotal,
         discount: 0,
@@ -191,7 +192,7 @@ export class OrdersService {
       }
 
       const items = await client.query(
-        `SELECT review_item_id, menu_code, menu_name, serving_unit, unit_price_thb,
+        `SELECT review_item_id, menu_id, menu_name, serving_unit, unit_price_thb,
               order_qty, customer_note, review_action
        FROM dailywell.customer_order_review_items
        WHERE review_id=$1`,
@@ -203,7 +204,7 @@ export class OrdersService {
           (item: Record<string, unknown>) => item.review_action !== 'REMOVE',
         )
         .map((item: Record<string, unknown>) => ({
-          menu_code: String(item.menu_code),
+          menu_id: String(item.menu_id),
           qty:
             item.review_action === 'EDIT_QTY'
               ? Number(item.order_qty)
@@ -216,7 +217,7 @@ export class OrdersService {
 
       const result = await this.createPosOrderInTransaction(client, context, {
         branch_code: branchCode,
-        member_code: row.member_code,
+        member_id: row.member_id,
         customer_name: row.customer_name,
         payment_method: row.payment_method,
         items: paidItems,
@@ -258,12 +259,12 @@ export class OrdersService {
 
     let subtotal = 0;
     const cart: Array<{
-      menuCode: string;
+      menuId: string;
       quantity: number;
       unitPrice: number;
     }> = [];
     const normalized: Array<{
-      menuCode: string;
+      menuId: string;
       menuName: string;
       servingUnit: string;
       qty: number;
@@ -273,24 +274,24 @@ export class OrdersService {
 
     for (const input of inputs) {
       const qty = Number(input.qty ?? input.order_qty ?? 1);
-      if (!input.menu_code || !Number.isInteger(qty) || qty < 1)
+      if (!input.menu_id || !/^[1-9][0-9]*$/.test(input.menu_id) || !Number.isInteger(qty) || qty < 1)
         throw new BadRequestException('Invalid order item');
 
       const menu = await client.query(
-        `SELECT menu_code, menu_name, serving_unit, pos_price_thb
+        `SELECT menu_id, menu_name, serving_unit, pos_price_thb
            FROM dailywell.menu_items
-           WHERE shop_code=$1 AND menu_code=$2 AND is_active=TRUE AND is_deleted=FALSE`,
-        [context.shopCode, input.menu_code],
+           WHERE shop_code=$1 AND menu_id=$2 AND is_active=TRUE AND is_deleted=FALSE`,
+        [context.shopCode, input.menu_id],
       );
       if (!menu.rows.length)
-        throw new BadRequestException(`Menu not found: ${input.menu_code}`);
+        throw new BadRequestException('Menu not found');
 
       const row = menu.rows[0] as Record<string, unknown>;
       const price = Number(row.pos_price_thb);
       subtotal += price * qty;
-      cart.push({ menuCode: input.menu_code, quantity: qty, unitPrice: price });
+      cart.push({ menuId: input.menu_id, quantity: qty, unitPrice: price });
       normalized.push({
-        menuCode: input.menu_code,
+        menuId: input.menu_id,
         menuName: String(row.menu_name),
         servingUnit: String(row.serving_unit),
         qty,
@@ -306,11 +307,12 @@ export class OrdersService {
     );
     const pkgPromo = Number(promotion.discount);
     const netTotal = PromoEvaluatorNet(subtotal, pkgPromo);
+    const memberId = await this.resolveMemberId(client, context.shopCode, body.member_id);
 
-    const orderCode = `POS-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const orderCode = await nextRunningCode(client, context.shopCode, 'order');
     const order = await client.query(
       `INSERT INTO dailywell.pos_orders
-         (order_code, shop_code, branch_code, member_code, customer_name,
+         (order_code, shop_code, branch_code, member_id, customer_name,
           payment_method, transfer_status, transfer_ref_no, subtotal_thb,
           discount_thb, pkg_promo_thb, net_total_thb, order_status)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'CONFIRMED')
@@ -319,7 +321,7 @@ export class OrdersService {
         orderCode,
         context.shopCode,
         branchCode,
-        body.member_code ?? null,
+        memberId,
         body.customer_name ?? 'ลูกค้าทั่วไป',
         body.payment_method ?? 'CASH',
         body.transfer_status ?? (body.payment_method === 'PROMPTPAY_TRANSFER' ? 'PENDING_TRANSFER' : 'NOT_APPLICABLE'),
@@ -332,52 +334,67 @@ export class OrdersService {
     );
     const orderId = Number(order.rows[0].order_id);
 
+    const includedFreeQuantities = new Map<string, number>();
+    const additionalFreeLines = promotion.promotions.flatMap((promo) => promo.freeLines)
+      .filter((line) => {
+        if (!line.includedInCart) return true;
+        includedFreeQuantities.set(
+          line.menuId,
+          (includedFreeQuantities.get(line.menuId) ?? 0) + line.quantity,
+        );
+        return false;
+      });
+
     for (const item of normalized) {
-      await client.query(
-        `INSERT INTO dailywell.pos_order_items
-           (order_id, menu_code, menu_name, serving_unit, unit_price_thb, qty,
-            customer_note, line_total_thb)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [
-          orderId,
-          item.menuCode,
-          item.menuName,
-          item.servingUnit,
-          item.price,
-          item.qty,
-          item.note,
-          item.price * item.qty,
-        ],
-      );
+      const freeQty = Math.min(item.qty, includedFreeQuantities.get(item.menuId) ?? 0);
+      includedFreeQuantities.set(item.menuId, Math.max(0, (includedFreeQuantities.get(item.menuId) ?? 0) - freeQty));
+      const paidQty = item.qty - freeQty;
+      if (paidQty > 0) {
+        await client.query(
+          `INSERT INTO dailywell.pos_order_items
+             (order_id, menu_id, menu_name, serving_unit, unit_price_thb, qty,
+              customer_note, line_total_thb)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [orderId, item.menuId, item.menuName, item.servingUnit, item.price, paidQty,
+            item.note, item.price * paidQty],
+        );
+      }
+      if (freeQty > 0) {
+        await client.query(
+          `INSERT INTO dailywell.pos_order_items
+             (order_id, menu_id, menu_name, serving_unit, unit_price_thb, qty,
+              customer_note, line_total_thb)
+             VALUES ($1,$2,$3,$4,0,$5,'PROMO_FREE',0)`,
+          [orderId, item.menuId, item.menuName, item.servingUnit, freeQty],
+        );
+      }
       await this.deductBom(
         client,
         context,
         branchCode,
-        item.menuCode,
+        item.menuId,
         item.qty,
         'SALE_DEDUCT',
         orderCode,
       );
     }
 
-    for (const freeLine of promotion.promotions.flatMap(
-      (promo) => promo.freeLines,
-    )) {
+    for (const freeLine of additionalFreeLines) {
       await client.query(
         `INSERT INTO dailywell.pos_order_items
-           (order_id, menu_code, menu_name, serving_unit, unit_price_thb, qty,
+           (order_id, menu_id, menu_name, serving_unit, unit_price_thb, qty,
             customer_note, line_total_thb)
-           SELECT $1, menu_code, menu_name, serving_unit, 0, $2,
+           SELECT $1, menu_id, menu_name, serving_unit, 0, $2,
                   'PROMO_FREE', 0
            FROM dailywell.menu_items
-           WHERE shop_code=$3 AND menu_code=$4 AND is_deleted=FALSE`,
-        [orderId, freeLine.quantity, context.shopCode, freeLine.menuCode],
+           WHERE shop_code=$3 AND menu_id=$4 AND is_deleted=FALSE`,
+        [orderId, freeLine.quantity, context.shopCode, freeLine.menuId],
       );
       await this.deductBom(
         client,
         context,
         branchCode,
-        freeLine.menuCode,
+        freeLine.menuId,
         freeLine.quantity,
         'PROMO_FREE_DEDUCT',
         orderCode,
@@ -394,6 +411,150 @@ export class OrdersService {
       net_total_thb: netTotal,
       promotions: promotion.promotions,
     };
+  }
+
+  async verifySlip(context: AuthContext, body: Record<string, unknown>) {
+    const orderId = Number(body.orderId ?? body.order_id);
+    const qrData = String(body.qrData ?? body.qr_data ?? '').trim();
+    if (!Number.isInteger(orderId) || orderId <= 0) throw new BadRequestException('orderId is required');
+    if (!qrData) throw new BadRequestException('qrData is required');
+    if (body.shopId && String(body.shopId) !== context.shopCode) throw new ForbiddenException('Shop outside assigned scope');
+
+    await this.database.query(
+      `CREATE TABLE IF NOT EXISTS dailywell.system_slip_verification (
+         config_id SMALLINT PRIMARY KEY DEFAULT 1,
+         enabled BOOLEAN NOT NULL DEFAULT FALSE,
+         verify_url TEXT,
+         api_key_encrypted TEXT,
+         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+       )`,
+    );
+    await this.database.query(
+      `CREATE TABLE IF NOT EXISTS dailywell.payment_transactions (
+         transaction_id BIGSERIAL PRIMARY KEY,
+         trans_ref VARCHAR(128) NOT NULL UNIQUE,
+         order_id BIGINT NOT NULL,
+         shop_code VARCHAR(40) NOT NULL,
+         branch_code VARCHAR(32) NOT NULL,
+         paid_amount NUMERIC(12,2) NOT NULL,
+         recipient_last4 VARCHAR(4),
+         recipient_name VARCHAR(180),
+         qr_data_hash VARCHAR(64),
+         provider_response JSONB,
+         status VARCHAR(20) NOT NULL DEFAULT 'VERIFIED',
+         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+       )`,
+    );
+
+    return this.database.transaction(async (client) => {
+      const orderResult = await client.query(
+        `SELECT order_id, shop_code, branch_code, net_total_thb, order_status
+         FROM dailywell.pos_orders
+         WHERE order_id=$1 AND shop_code=$2 AND is_deleted=FALSE`,
+        [orderId, context.shopCode],
+      );
+      if (!orderResult.rows.length) throw new BadRequestException('Order not found');
+      const order = orderResult.rows[0];
+      if (order.order_status === 'PAID') throw new ConflictException('Bill has already been paid');
+
+      const accountResult = await client.query(
+        `SELECT account_last4, bank_account_no, bank_account_name
+         FROM dailywell.branch_payment_accounts
+         WHERE shop_code=$1 AND branch_code=$2 AND is_deleted=FALSE AND status='ACTIVE'
+         ORDER BY is_primary_account DESC, account_id LIMIT 1`,
+        [context.shopCode, order.branch_code],
+      );
+      if (!accountResult.rows.length) throw new BadRequestException('Payment settings are not configured');
+      const account = accountResult.rows[0];
+      const systemResult = await client.query(
+        `SELECT enabled, verify_url, api_key_encrypted
+         FROM dailywell.system_slip_verification WHERE config_id=1`,
+      );
+      const system = systemResult.rows[0];
+      const verifyUrl = String(system?.verify_url ?? '').trim();
+      if (!system?.enabled || !verifyUrl || !system.api_key_encrypted) {
+        throw new BadRequestException('ระบบตรวจสอบสลิปถูกปิดใช้งาน');
+      }
+
+      let apiKey = '';
+      if (system.api_key_encrypted) {
+        try { apiKey = decryptSecret(String(system.api_key_encrypted)); }
+        catch { throw new BadRequestException('Slip API Key cannot be decrypted'); }
+      }
+      let providerResponse: Response;
+      try {
+        providerResponse = await fetch(verifyUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(apiKey ? { Authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey } : {}),
+          },
+          body: JSON.stringify({ qrData, qr_data: qrData, orderId, shopId: context.shopCode }),
+        });
+      } catch {
+        throw new BadRequestException('Slip verification service is unavailable');
+      }
+      const result = await providerResponse.json().catch(() => null) as Record<string, unknown> | null;
+      if (!providerResponse.ok || !result) throw new BadRequestException('Slip is invalid');
+      const success = result.success === true || result.status === 'SUCCESS' || result.status === 'success';
+      if (!success) throw new BadRequestException('Slip is invalid');
+
+      const transRef = String(result.trans_ref ?? result.transRef ?? result.transaction_ref ?? '').trim();
+      if (!transRef) throw new BadRequestException('Slip reference is missing');
+      const paidAmount = Number(result.paid_amount ?? result.amount ?? result.paidAmount);
+      if (!Number.isFinite(paidAmount) || paidAmount < 0) throw new BadRequestException('Slip amount is invalid');
+      const netTotal = Number(order.net_total_thb);
+      if (paidAmount < netTotal) throw new BadRequestException('ยอดเงินโอนไม่ครบตามบิล');
+
+      const recipient = (result.receiver ?? result.account ?? result.recipient ?? {}) as Record<string, unknown>;
+      const recipientLast4 = String(result.account_last4 ?? recipient.account_last4 ?? recipient.last4 ?? '').replace(/[^0-9]/g, '');
+      const recipientName = String(result.account_name ?? recipient.account_name ?? recipient.name ?? account.bank_account_name ?? '').trim();
+      const accountNumberDigits = String(account.bank_account_no ?? '').replace(/[^0-9]/g, '');
+      const derivedLast4 = accountNumberDigits.length >= 4 ? accountNumberDigits.slice(-4) : '';
+      const accountLast4 = String(account.account_last4 ?? '').replace(/[^0-9]/g, '') || derivedLast4;
+      const accountName = String(account.bank_account_name ?? '').trim();
+      const last4Matches = !accountLast4 || recipientLast4 === accountLast4;
+      const nameMatches = !accountName || recipientName.toLocaleLowerCase('th-TH') === accountName.toLocaleLowerCase('th-TH');
+      if (!last4Matches && !nameMatches) throw new BadRequestException('บัญชีผู้รับไม่ตรงกับร้าน');
+
+      const duplicate = await client.query(
+        'SELECT transaction_id FROM dailywell.payment_transactions WHERE trans_ref=$1',
+        [transRef],
+      );
+      if (duplicate.rows.length) throw new ConflictException('สลิปนี้ถูกใช้งานแล้ว');
+
+      await client.query(
+        `INSERT INTO dailywell.payment_transactions
+         (trans_ref, order_id, shop_code, branch_code, paid_amount, recipient_last4,
+          recipient_name, qr_data_hash, provider_response, status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,'VERIFIED')`,
+        [
+          transRef, orderId, context.shopCode, order.branch_code, paidAmount,
+          recipientLast4 || null, recipientName || null,
+          createHash('sha256').update(qrData).digest('hex'),
+          JSON.stringify(result),
+        ],
+      );
+
+      await client.query(
+        `ALTER TABLE dailywell.pos_orders DROP CONSTRAINT IF EXISTS pos_orders_order_status_check`,
+      );
+      await client.query(
+        `ALTER TABLE dailywell.pos_orders ADD CONSTRAINT pos_orders_order_status_check
+         CHECK (order_status IN ('CONFIRMED','PAID','VOIDED'))`,
+      );
+      await client.query(
+        `UPDATE dailywell.pos_orders
+         SET transfer_status='TRANSFER_RECEIVED',
+             transfer_ref_no=$1,
+             transfer_received_at=NOW(),
+             order_status='PAID',
+             updated_at=NOW()
+         WHERE order_id=$2 AND shop_code=$3`,
+        [transRef, orderId, context.shopCode],
+      );
+      return { success: true, trans_ref: transRef, paid_amount: paidAmount, order_id: orderId };
+    });
   }
 
   async openShift(context: AuthContext, body: Record<string, unknown>) {
@@ -421,12 +582,11 @@ export class OrdersService {
     if (existing.rows.length)
       throw new BadRequestException('An open shift already exists');
 
-    const shiftCode = `SHIFT-${branchCode}-${Date.now()}`;
     const result = await this.database.query(
       `INSERT INTO dailywell.pos_shifts
-       (shift_code, shop_code, branch_code, opened_by_user, opening_cash_thb, status)
-       VALUES ($1,$2,$3,$4,$5,'OPEN') RETURNING *`,
-      [shiftCode, context.shopCode, branchCode, context.userCode, openingCash],
+       (shop_code, branch_code, opened_by_user, opening_cash_thb, status)
+       VALUES ($1,$2,$3,$4,'OPEN') RETURNING *`,
+      [context.shopCode, branchCode, context.userCode, openingCash],
     );
     return result.rows[0];
   }
@@ -436,7 +596,7 @@ export class OrdersService {
       throw new BadRequestException('POS session must be bound to a branch');
     }
     const result = await this.database.query(
-      `SELECT s.shift_id, s.shift_code, s.branch_code, s.status, s.opened_at, s.opened_by_user,
+      `SELECT s.shift_id, s.branch_code, s.status, s.opened_at, s.opened_by_user,
               u.full_name AS opened_by_name
        FROM dailywell.pos_shifts s
        LEFT JOIN dailywell.users u ON u.user_code=s.opened_by_user
@@ -481,7 +641,6 @@ export class OrdersService {
       [context.shopCode, branchCode, shiftId],
     );
 
-    const zReportCode = `Z-${branchCode}-${Date.now()}`;
     const zResult = await this.database.transaction(async (client) => {
       await client.query(
         `UPDATE dailywell.pos_shifts
@@ -493,13 +652,12 @@ export class OrdersService {
       const sums = aggregate.rows[0] as Record<string, unknown>;
       const z = await client.query(
         `INSERT INTO dailywell.shift_z_reports
-         (z_report_code, shift_id, shop_code, branch_code, total_orders_count,
+         (shift_id, shop_code, branch_code, total_orders_count,
           gross_sales_thb, discount_total_thb, net_sales_thb, cash_sales_thb,
           transfer_sales_thb, package_redeem_thb)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
          RETURNING *`,
         [
-          zReportCode,
           shiftId,
           context.shopCode,
           branchCode,
@@ -560,16 +718,29 @@ export class OrdersService {
     if (!Number.isFinite(amount) || amount < 0)
       throw new BadRequestException('Invalid transfer amount');
 
+    const accountId = body.account_id === undefined || body.account_id === null || body.account_id === ''
+      ? null
+      : String(body.account_id);
+    if (accountId !== null) {
+      if (!/^[1-9][0-9]*$/.test(accountId)) throw new BadRequestException('Invalid account_id');
+      const account = await this.database.query(
+        `SELECT account_id FROM dailywell.branch_payment_accounts
+         WHERE account_id=$1 AND shop_code=$2 AND branch_code=$3 AND is_deleted=FALSE`,
+        [accountId, context.shopCode, branchCode],
+      );
+      if (!account.rows.length) throw new BadRequestException('Payment account not found');
+    }
+
     const result = await this.database.query(
       `INSERT INTO dailywell.transfer_alert_logs
-       (shop_code, branch_code, order_code, account_rule_id, account_summary,
+       (shop_code, branch_code, order_code, account_id, account_summary,
         transfer_ref_no, amount_thb, transfer_received_at, sound_played, created_by_user)
        VALUES ($1,$2,$3,$4,$5,$6,$7,NOW(),$8,$9) RETURNING *`,
       [
         context.shopCode,
         branchCode,
         orderCode,
-        body.account_rule_id ?? null,
+        accountId,
         String(body.account_summary ?? 'PromptPay transfer'),
         body.transfer_ref_no ?? null,
         amount,
@@ -725,6 +896,23 @@ export class OrdersService {
     if (!result.rows.length) throw new BadRequestException('Branch not found');
   }
 
+  private async resolveMemberId(
+    client: pg.PoolClient,
+    shopCode: string,
+    value: unknown,
+  ): Promise<string | null> {
+    if (value === undefined || value === null || value === '') return null;
+    const memberId = String(value);
+    if (!/^[1-9][0-9]*$/.test(memberId)) throw new BadRequestException('Invalid member_id');
+    const result = await client.query(
+      `SELECT member_id FROM dailywell.members
+       WHERE shop_code=$1 AND member_id=$2 AND is_deleted=FALSE`,
+      [shopCode, memberId],
+    );
+    if (!result.rows.length) throw new BadRequestException('Member not found');
+    return memberId;
+  }
+
   private scopedBranch(
     context: AuthContext,
     requested?: string,
@@ -741,18 +929,18 @@ export class OrdersService {
     client: pg.PoolClient,
     context: AuthContext,
     branchCode: string,
-    menuCode: string,
+    menuId: string,
     quantity: number,
     movementType: 'SALE_DEDUCT' | 'PROMO_FREE_DEDUCT',
     referenceCode: string,
   ) {
     const bom = await client.query(
-      `SELECT b.item_code, b.qty_per_unit, b.waste_percent,
+      `SELECT b.ingredient_id, b.qty_per_unit, b.waste_percent,
               i.pack_to_recipe_qty, i.yield_percent
        FROM dailywell.recipe_bom b
-       JOIN dailywell.ingredients_catalog i ON i.item_code=b.item_code
-       WHERE b.shop_code=$1 AND b.menu_code=$2 AND b.is_deleted=FALSE`,
-      [context.shopCode, menuCode],
+       JOIN dailywell.ingredients_catalog i ON i.ingredient_id=b.ingredient_id
+       WHERE b.shop_code=$1 AND b.menu_id=$2 AND b.is_deleted=FALSE`,
+      [context.shopCode, menuId],
     );
 
     for (const row of bom.rows as Array<Record<string, unknown>>) {
@@ -764,33 +952,33 @@ export class OrdersService {
 
       const inventory = await client.query(
         `SELECT on_hand_recipe_qty FROM dailywell.branch_inventory
-         WHERE shop_code=$1 AND branch_code=$2 AND item_code=$3
+         WHERE shop_code=$1 AND branch_code=$2 AND ingredient_id=$3
          FOR UPDATE`,
-        [context.shopCode, branchCode, String(row.item_code)],
+        [context.shopCode, branchCode, String(row.ingredient_id)],
       );
       const onHand = Number(inventory.rows[0]?.on_hand_recipe_qty ?? 0);
       if (onHand < qty)
-        throw new BadRequestException(`Insufficient stock: ${row.item_code}`);
+        throw new BadRequestException(`Insufficient stock: ${row.ingredient_id}`);
 
       await client.query(
         `UPDATE dailywell.branch_inventory
          SET on_hand_recipe_qty=on_hand_recipe_qty-$1, updated_at=NOW()
-         WHERE shop_code=$2 AND branch_code=$3 AND item_code=$4`,
-        [qty, context.shopCode, branchCode, String(row.item_code)],
+         WHERE shop_code=$2 AND branch_code=$3 AND ingredient_id=$4`,
+        [qty, context.shopCode, branchCode, String(row.ingredient_id)],
       );
       await client.query(
         `INSERT INTO dailywell.stock_movements
-         (shop_code, branch_code, item_code, movement_type, qty_delta,
+         (shop_code, branch_code, ingredient_id, movement_type, qty_delta,
           reference_code, note, actor_user_code)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
         [
           context.shopCode,
           branchCode,
-          String(row.item_code),
+          String(row.ingredient_id),
           movementType,
           -qty,
           referenceCode,
-          `BOM deduction for ${menuCode}`,
+          `BOM deduction for ${menuId}`,
           context.userCode,
         ],
       );

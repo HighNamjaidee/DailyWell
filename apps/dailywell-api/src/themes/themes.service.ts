@@ -1,5 +1,4 @@
 import { BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service.js';
 import { z } from 'zod';
 
@@ -72,26 +71,32 @@ export class ThemesService {
     const result = await this.database.query(
       `SELECT * FROM dailywell.theme_presets
        WHERE shop_code=$1 AND is_deleted=FALSE
-       ORDER BY is_active DESC, preset_code`,
+      ORDER BY is_active DESC, theme_preset_id`,
       [context.shopCode],
     );
     return result.rows;
   }
 
   async putActive(context: AuthContext, body: Record<string, unknown>, action = 'UPDATE_ACTIVE_THEME') {
-    if (!body.preset_code && Object.keys(body).length === 0) {
-      throw new BadRequestException('Theme preset or preset_code is required');
+    const themePresetId = body.theme_preset_id;
+    if (themePresetId !== undefined && (typeof themePresetId !== 'number' && typeof themePresetId !== 'string' ||
+        !/^[1-9][0-9]*$/.test(String(themePresetId)))) {
+      throw new BadRequestException('Invalid theme_preset_id');
+    }
+    if (!themePresetId && Object.keys(body).length === 0) {
+      throw new BadRequestException('Theme preset or theme_preset_id is required');
     }
 
-    if (body.preset_code) {
+    if (themePresetId) {
       const selected = await this.database.query(
-        `SELECT preset_code FROM dailywell.theme_presets
-         WHERE shop_code=$1 AND preset_code=$2 AND is_deleted=FALSE`,
-        [context.shopCode, String(body.preset_code)],
+        `SELECT theme_preset_id FROM dailywell.theme_presets
+         WHERE shop_code=$1 AND theme_preset_id=$2 AND is_deleted=FALSE`,
+        [context.shopCode, String(themePresetId)],
       );
       if (!selected.rows.length) throw new BadRequestException('Theme preset not found');
     }
 
+    let targetId = themePresetId ? String(themePresetId) : '';
     await this.database.transaction(async (client) => {
       await client.query(
         `UPDATE dailywell.theme_presets
@@ -100,24 +105,24 @@ export class ThemesService {
         [context.shopCode],
       );
 
-      if (body.preset_code) {
+      if (themePresetId) {
         await client.query(
           `UPDATE dailywell.theme_presets
            SET is_active=TRUE, updated_by_owner=$1, updated_at=NOW()
-           WHERE shop_code=$2 AND preset_code=$3`,
-          [context.userCode, context.shopCode, String(body.preset_code)],
+           WHERE shop_code=$2 AND theme_preset_id=$3`,
+          [context.userCode, context.shopCode, String(themePresetId)],
         );
       } else {
-        const presetCode = `THM-${randomUUID()}`;
-        await client.query(
+        const inserted = await client.query(
           `INSERT INTO dailywell.theme_presets
-           (preset_code, shop_code, branch_code, preset_name, theme_mode, primary_set,
+           (shop_code, branch_code, preset_name, theme_mode, primary_set,
             primary_token, primary_hex, secondary_token, secondary_hex, font_size_px,
             text_primary_hex, text_secondary_hex, radius_card, radius_elem,
             shadow_mode, depth_lift, is_active, updated_by_owner, button_text_hex)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,TRUE,$18,$19)`,
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,TRUE,$17,$18)
+           RETURNING theme_preset_id`,
           [
-            presetCode, context.shopCode, body.branch_code ?? 'ALL', body.preset_name ?? 'Custom Theme',
+            context.shopCode, body.branch_code ?? 'ALL', body.preset_name ?? 'Custom Theme',
             body.theme_mode ?? 'light', body.primary_set ?? 'emerald',
             body.primary_token ?? '--brand-400', body.primary_hex ?? '#50C878',
             body.secondary_token ?? '--cut-accent', body.secondary_hex ?? '#DFB7A5',
@@ -127,6 +132,8 @@ export class ThemesService {
             body.depth_lift ?? 4, context.userCode, body.button_text_hex ?? '#00280E',
           ],
         );
+        if (!inserted.rows[0]) throw new ServiceUnavailableException('Theme preset could not be saved');
+        targetId = String(inserted.rows[0].theme_preset_id);
       }
 
       await client.query(
@@ -135,7 +142,7 @@ export class ThemesService {
           target_table, target_id, after_data)
          VALUES ($1,$2,$3,$4,$5,'theme_presets',$6,$7::jsonb)`,
         [context.shopCode, context.branchCode, context.userCode, context.role,
-          action, String(body.preset_code ?? 'CUSTOM'), JSON.stringify(body)],
+          action, targetId, JSON.stringify(body)],
       );
     });
 
@@ -143,35 +150,18 @@ export class ThemesService {
   }
 
   async createPreset(context: AuthContext, body: Record<string, unknown>) {
-    if (!body.preset_code || !body.preset_name) throw new BadRequestException('preset_code and preset_name are required');
+    if (!body.preset_name) throw new BadRequestException('preset_name is required');
 
     const result = await this.database.query(
       `INSERT INTO dailywell.theme_presets
-       (preset_code, shop_code, branch_code, preset_name, theme_mode, primary_set,
+       (shop_code, branch_code, preset_name, theme_mode, primary_set,
         primary_token, primary_hex, secondary_token, secondary_hex, font_size_px,
         text_primary_hex, text_secondary_hex, radius_card, radius_elem,
         shadow_mode, depth_lift, is_active, updated_by_owner, button_text_hex)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
-       ON CONFLICT (preset_code) DO UPDATE SET
-         preset_name=EXCLUDED.preset_name,
-         theme_mode=EXCLUDED.theme_mode,
-         primary_set=EXCLUDED.primary_set,
-         primary_hex=EXCLUDED.primary_hex,
-         secondary_hex=EXCLUDED.secondary_hex,
-         text_primary_hex=EXCLUDED.text_primary_hex,
-         text_secondary_hex=EXCLUDED.text_secondary_hex,
-         button_text_hex=EXCLUDED.button_text_hex,
-         font_size_px=EXCLUDED.font_size_px,
-         radius_card=EXCLUDED.radius_card,
-         radius_elem=EXCLUDED.radius_elem,
-         shadow_mode=EXCLUDED.shadow_mode,
-         depth_lift=EXCLUDED.depth_lift,
-         updated_by_owner=EXCLUDED.updated_by_owner,
-         updated_at=NOW(), is_deleted=FALSE
-       WHERE dailywell.theme_presets.shop_code=EXCLUDED.shop_code
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
        RETURNING *`,
       [
-        body.preset_code, context.shopCode, body.branch_code ?? 'ALL', body.preset_name,
+        context.shopCode, body.branch_code ?? 'ALL', body.preset_name,
         body.theme_mode ?? 'light', body.primary_set ?? 'emerald',
         body.primary_token ?? '--brand-400', body.primary_hex ?? '#50C878',
         body.secondary_token ?? '--cut-accent', body.secondary_hex ?? '#DFB7A5',
@@ -181,7 +171,6 @@ export class ThemesService {
         body.depth_lift ?? 4, body.is_active ?? false, context.userCode, body.button_text_hex ?? '#00280E',
       ],
     );
-    if (!result.rows.length) throw new BadRequestException('Theme preset code is already in use');
 
     await this.database.query(
       `INSERT INTO dailywell.audit_logs
@@ -189,7 +178,7 @@ export class ThemesService {
         target_table, target_id, after_data)
        VALUES ($1,$2,$3,$4,'CREATE_THEME_PRESET','theme_presets',$5,$6::jsonb)`,
       [context.shopCode, context.branchCode, context.userCode, context.role,
-        String(body.preset_code), JSON.stringify(body)],
+        String(result.rows[0].theme_preset_id), JSON.stringify(body)],
     );
     return result.rows[0];
   }

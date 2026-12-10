@@ -15,7 +15,7 @@ describe('member linking approval', () => {
     vi.mocked(getSession).mockReturnValue(session);
     vi.mocked(apiRequest).mockImplementation(async (path) => {
       if (path === '/packages') return [];
-      if (path.startsWith('/members/lookup')) return { member_code: 'MEMBER', full_name: 'Member', phone: '0821234567', points_balance: 10, line_user_id: null };
+      if (path.startsWith('/members/lookup')) return { member_id: 7, full_name: 'Member', phone: '0821234567', points_balance: 10, line_user_id: null };
       if (path === '/liff/link/approve') return { linked: true };
       throw new Error('Unexpected request');
     });
@@ -33,7 +33,7 @@ describe('member linking approval', () => {
     fireEvent.click(screen.getByRole('button', { name: 'อนุมัติเชื่อม LINE' }));
     await screen.findByText('เชื่อมบัญชี LINE สำเร็จ');
     const call = vi.mocked(apiRequest).mock.calls.find(([path]) => path === '/liff/link/approve')!;
-    expect(JSON.parse(String(call[1]?.body))).toEqual({ member_code: 'MEMBER', link_token: 'link-token', identity_confirmed: true });
+    expect(JSON.parse(String(call[1]?.body))).toEqual({ member_id: '7', link_token: 'link-token', identity_confirmed: true });
   });
 
   it('redirects cashiers instead of allowing access to the members page', () => {

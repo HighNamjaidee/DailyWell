@@ -3,16 +3,19 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiRequest, clearSession, downloadApi, getActualSession, getSession, setSession, type AuthSession } from '@/lib/api';
 import BackofficePage from './page';
+import BackofficeLayout from './layout';
 import { visibleSections } from '@/components/backoffice-navigation';
 import { roleForView } from '@/lib/role-view';
 
 const replace = vi.fn();
 const router = { replace };
 vi.mock('next/link', () => ({ default: ({ children, href, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a> }));
-vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/backoffice' }));
 vi.mock('@/lib/api', () => ({ getSession: vi.fn(), getActualSession: vi.fn(), setSession: vi.fn(), setRoleView: vi.fn(), clearSession: vi.fn(), downloadApi: vi.fn(), apiRequest: vi.fn().mockResolvedValue({}) }));
 
 describe('Backoffice navigation permissions', () => {
+  const renderDashboard = () => render(<BackofficeLayout><BackofficePage /></BackofficeLayout>);
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(apiRequest).mockReset().mockResolvedValue({});
@@ -32,13 +35,16 @@ describe('Backoffice navigation permissions', () => {
     expect(cashierMenus).not.toContain('/backoffice/shop');
     expect(visibleSections('KITCHEN_PREP').some((item) => item.href === '/backoffice/shop')).toBe(false);
     expect(visibleSections('OWNER').some((item) => item.href === '/backoffice/system-theme')).toBe(false);
+    expect(visibleSections('SUPER_ADMIN').some((item) => item.href === '/backoffice/shop')).toBe(true);
+    expect(visibleSections('SUPER_ADMIN').some((item) => item.href === '/backoffice/system-slip')).toBe(false);
+    expect(visibleSections('OWNER').some((item) => item.href === '/backoffice/system-slip')).toBe(false);
     expect(visibleSections(roleForView('OWNER', 'CASHIER')).some((item) => item.href === '/backoffice/catalog')).toBe(true);
   });
 
   it('shows only cashier operational pages', () => {
     vi.mocked(getSession).mockReturnValue({ accessToken: 'token', user: { role: 'CASHIER' } } as never);
-    render(<BackofficePage />);
-    expect(screen.queryByText('Catalog & BOM')).toBeNull();
+    renderDashboard();
+    expect(screen.queryByText('รายการอาหาร')).toBeNull();
     expect(screen.queryByText('รายงานประจำวัน')).toBeNull();
     expect(screen.queryByText('รายงานประจำปี')).toBeNull();
     expect(screen.queryByText('Excel')).toBeNull();
@@ -53,7 +59,7 @@ describe('Backoffice navigation permissions', () => {
       if (path.startsWith('/orders/confirmed')) return [{ order_code: 'ORD-1' }];
       return [];
     });
-    render(<BackofficePage />);
+    renderDashboard();
     expect(await screen.findByText('ยอดรับชำระรวมหน้ากะ')).toBeTruthy();
     expect(screen.getByText('ยอดเงินโอนเข้า QR')).toBeTruthy();
     expect(screen.getByText('ถูกซ่อนตามสิทธิ์')).toBeTruthy();
@@ -62,7 +68,7 @@ describe('Backoffice navigation permissions', () => {
 
   it('shows kitchen operational cards without monetary values', () => {
     vi.mocked(getSession).mockReturnValue({ accessToken: 'token', user: { role: 'KITCHEN_PREP', branchCode: 'BR-01', fullName: 'Kitchen' } } as never);
-    render(<BackofficePage />);
+    renderDashboard();
     expect(screen.getByText('คิวออเดอร์รอจัดเตรียม')).toBeTruthy();
     expect(screen.getByText('จัดเตรียมสำเร็จวันนี้')).toBeTruthy();
     expect(screen.getByText('ภาชนะ Box / Cup')).toBeTruthy();
@@ -73,8 +79,8 @@ describe('Backoffice navigation permissions', () => {
 
   it('shows kitchen order and catalog pages only', () => {
     vi.mocked(getSession).mockReturnValue({ accessToken: 'token', user: { role: 'KITCHEN_PREP' } } as never);
-    render(<BackofficePage />);
-    expect(screen.getByText('Catalog & BOM')).toBeTruthy();
+    renderDashboard();
+    expect(screen.getByText('รายการอาหาร')).toBeTruthy();
     expect(screen.getByText('Kitchen')).toBeTruthy();
     expect(screen.queryByText('Orders')).toBeNull();
     expect(screen.queryByText('รายงานประจำวัน')).toBeNull();
@@ -85,18 +91,19 @@ describe('Backoffice navigation permissions', () => {
   it('shows control center pages to super admin', async () => {
     vi.mocked(getSession).mockReturnValue({ accessToken: 'token', user: { role: 'SUPER_ADMIN', userCode: 'ADMIN', shopCode: 'SHOP' } } as never);
     vi.mocked(apiRequest).mockImplementation(async (path) => path === '/auth/permissions' ? { catalog: { view: true } } : {});
-    render(<BackofficePage />);
-    expect(screen.getAllByText('จัดการร้านและสาขา').length).toBeGreaterThan(0);
-    expect(await screen.findByText('Catalog & BOM')).toBeTruthy();
+    renderDashboard();
+    expect(screen.getAllByText('ตั้งค่าระบบ').length).toBeGreaterThan(0);
+    expect(await screen.findByText('รายการอาหาร')).toBeTruthy();
     expect(screen.queryByText('Users & RBAC')).toBeNull();
   });
 
   it('groups daily and annual reports separately from settings', () => {
     vi.mocked(getSession).mockReturnValue({ accessToken: 'token', user: { role: 'OWNER', userCode: 'OWNER', shopCode: 'SHOP' } } as never);
-    render(<BackofficePage />);
+    renderDashboard();
     const navigation = within(screen.getByRole('navigation', { name: 'เมนูหลัก' }));
 
     expect(navigation.getByRole('link', { name: 'รายงานประจำวัน' }).getAttribute('href')).toBe('/backoffice/reports#daily-report');
+    expect(navigation.getByRole('link', { name: 'รายงานประจำเดือน' }).getAttribute('href')).toBe('/backoffice/reports#monthly-report');
     expect(navigation.getByRole('link', { name: 'รายงานประจำปี' }).getAttribute('href')).toBe('/backoffice/reports#annual-report');
     expect(navigation.getByRole('link', { name: 'ข้อมูลร้าน' }).getAttribute('href')).toBe('/backoffice/shop#profile');
     expect(navigation.getByText('รายงาน')).toBeTruthy();
@@ -105,7 +112,7 @@ describe('Backoffice navigation permissions', () => {
 
   it('scopes overview requests to the signed-in branch', async () => {
     vi.mocked(getSession).mockReturnValue({ accessToken: 'token', user: { role: 'MANAGER', branchCode: 'BR-02' } } as never);
-    render(<BackofficePage />);
+    renderDashboard();
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/reports/daily-dashboard?branch_code=BR-02'));
     expect(apiRequest).toHaveBeenCalledWith('/payments/transfer-alerts?branch_code=BR-02');
     expect(apiRequest).toHaveBeenCalledWith('/orders/confirmed?branch_code=BR-02');
@@ -113,7 +120,7 @@ describe('Backoffice navigation permissions', () => {
 
   it('filters the sidebar and logs out', () => {
     vi.mocked(getSession).mockReturnValue({ accessToken: 'token', user: { role: 'OWNER' } } as never);
-    render(<BackofficePage />);
+    renderDashboard();
     fireEvent.change(screen.getByLabelText('ค้นหาเมนูระบบ'), { target: { value: 'members' } });
     const navigation = screen.getByRole('navigation', { name: 'เมนูหลัก' });
     expect(within(navigation).getByText('Members')).toBeTruthy();
@@ -127,7 +134,7 @@ describe('Backoffice navigation permissions', () => {
     vi.mocked(getSession).mockReturnValue({ accessToken: 'token', user: { role: 'CASHIER', branchCode: 'BR-02' } } as never);
     vi.mocked(apiRequest).mockImplementation(async (path) => path.startsWith('/orders/confirmed?') ? [{ order_code: 'ORD-1', branch_code: 'BR-02', net_total_thb: 150 }] : []);
     vi.mocked(downloadApi).mockResolvedValue();
-    render(<BackofficePage />);
+    renderDashboard();
     expect(await screen.findByText('ORD-1')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'ส่งออก CSV' }));
     expect(downloadApi).toHaveBeenCalledWith('/orders/confirmed/export?branch_code=BR-02', 'confirmed_orders_BR-02.csv');
@@ -143,17 +150,16 @@ describe('Backoffice navigation permissions', () => {
       if (path.startsWith('/reports/daily-dashboard')) return { net_sales_thb: path.includes('BR-02') ? 250 : 1000, order_count: 1, gp_percent: null, daily_bep_thb: null, daily_target_thb: null, target_by_now_thb: null, as_of: null };
       return [];
     });
-    render(<BackofficePage />);
-    const allBranches = await screen.findByRole('button', { name: 'เลือกทุกสาขา' });
-    expect(allBranches.getAttribute('aria-pressed')).toBe('true');
+    renderDashboard();
+    const branchSelector = await screen.findByLabelText('เลือกสาขา');
+    expect((branchSelector as HTMLSelectElement).value).toBe('ALL');
     expect(await screen.findAllByText('฿1,000.00')).not.toHaveLength(0);
-    const secondBranch = screen.getByRole('button', { name: 'เลือกสาขา BR-02' });
-    fireEvent.click(secondBranch);
-    await waitFor(() => expect(secondBranch.getAttribute('aria-pressed')).toBe('true'));
+    fireEvent.change(branchSelector, { target: { value: 'BR-02' } });
+    await waitFor(() => expect((branchSelector as HTMLSelectElement).value).toBe('BR-02'));
     expect(await screen.findAllByText('฿250.00')).not.toHaveLength(0);
     expect(apiRequest).toHaveBeenCalledWith('/reports/daily-dashboard?branch_code=BR-02');
-    fireEvent.click(allBranches);
-    await waitFor(() => expect(allBranches.getAttribute('aria-pressed')).toBe('true'));
+    fireEvent.change(branchSelector, { target: { value: 'ALL' } });
+    await waitFor(() => expect((branchSelector as HTMLSelectElement).value).toBe('ALL'));
     expect(vi.mocked(setSession)).toHaveBeenCalledTimes(2);
   });
 
@@ -165,20 +171,21 @@ describe('Backoffice navigation permissions', () => {
       if (path === '/auth/switch-branch') throw new Error('เปลี่ยนสาขาไม่สำเร็จ');
       return [];
     });
-    render(<BackofficePage />);
-    const allBranches = await screen.findByRole('button', { name: 'เลือกทุกสาขา' });
-    fireEvent.click(screen.getByRole('button', { name: 'เลือกสาขา BR-01' }));
+    renderDashboard();
+    const branchSelector = await screen.findByLabelText('เลือกสาขา');
+    fireEvent.change(branchSelector, { target: { value: 'BR-01' } });
     expect(await screen.findByText('เปลี่ยนสาขาไม่สำเร็จ')).toBeTruthy();
-    expect(allBranches.getAttribute('aria-pressed')).toBe('true');
+    expect((branchSelector as HTMLSelectElement).value).toBe('ALL');
     expect(setSession).not.toHaveBeenCalled();
   });
 
   it('shows the assigned branch without a dropdown when only one is accessible', async () => {
     vi.mocked(getSession).mockReturnValue({ accessToken: 'token', user: { userCode: 'CASHIER', shopCode: 'SHOP', role: 'CASHIER', branchCode: 'BR-02' } } as never);
     vi.mocked(apiRequest).mockImplementation(async (path) => path === '/branches' ? [{ branch_code: 'BR-02', branch_name: 'Second' }] : []);
-    render(<BackofficePage />);
-    expect(await screen.findByText('BR-02 · Second')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'เลือกทุกสาขา' })).toBeNull();
+    renderDashboard();
+    const branchSelector = await screen.findByLabelText('เลือกสาขา');
+    expect((branchSelector as HTMLSelectElement).value).toBe('BR-02');
+    expect((branchSelector as HTMLSelectElement).disabled).toBe(true);
   });
 
   it('ignores a delayed overview response from the previous branch', async () => {
@@ -194,8 +201,9 @@ describe('Backoffice navigation permissions', () => {
       if (path === '/reports/daily-dashboard?branch_code=BR-02') return { net_sales_thb: 250 };
       return [];
     });
-    render(<BackofficePage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'เลือกสาขา BR-02' }));
+    renderDashboard();
+    const branchSelector = await screen.findByLabelText('เลือกสาขา');
+    fireEvent.change(branchSelector, { target: { value: 'BR-02' } });
     expect(await screen.findAllByText('฿250.00')).not.toHaveLength(0);
     finishOld({ net_sales_thb: 9999 });
     await waitFor(() => expect(screen.queryAllByText('฿9,999.00')).toHaveLength(0));
@@ -212,12 +220,12 @@ describe('Backoffice navigation permissions', () => {
       if (path === '/auth/switch-branch') return pending;
       return [];
     });
-    render(<BackofficePage />);
-    const branchButton = await screen.findByRole('button', { name: 'เลือกสาขา BR-02' });
-    fireEvent.click(branchButton);
+    renderDashboard();
+    const branchSelector = await screen.findByLabelText('เลือกสาขา');
+    fireEvent.change(branchSelector, { target: { value: 'BR-02' } });
     vi.mocked(getSession).mockReturnValue(null);
     finishSwitch({ ...original, accessToken: 'branch-token', user: { ...original.user, branchCode: 'BR-02' } });
-    await waitFor(() => expect(branchButton.hasAttribute('disabled')).toBe(false));
+    await waitFor(() => expect((branchSelector as HTMLSelectElement).disabled).toBe(false));
     expect(setSession).not.toHaveBeenCalled();
   });
 
@@ -226,7 +234,7 @@ describe('Backoffice navigation permissions', () => {
     vi.mocked(apiRequest).mockImplementation(async (path) => path.startsWith('/reports/daily-dashboard') ? {
       net_sales_thb: 750, order_count: 10, gp_percent: 51.2, daily_bep_thb: 500, daily_target_thb: 1000, target_by_now_thb: 600, net_profit_before_tax_estimate_thb: 125, as_of: '2026-01-01T07:00:00Z',
     } : []);
-    render(<BackofficePage />);
+    renderDashboard();
     expect(await screen.findByText('51.20%')).toBeTruthy();
     expect(screen.getByText('฿500.00')).toBeTruthy();
     expect(screen.getByText('฿125.00')).toBeTruthy();
@@ -239,7 +247,7 @@ describe('Backoffice navigation permissions', () => {
     vi.mocked(apiRequest).mockImplementation(async (path) => path.startsWith('/reports/daily-dashboard') ? {
       net_sales_thb: 0, order_count: 0, gp_percent: null, daily_bep_thb: null, daily_target_thb: null, target_by_now_thb: null, as_of: null,
     } : []);
-    render(<BackofficePage />);
+    renderDashboard();
     expect(await screen.findByText('ไม่มีข้อมูลเป้าตามเวลา')).toBeTruthy();
     expect(screen.queryByText('ประมาณการกำไรสุทธิวันนี้')).toBeNull();
     expect(screen.getByText('อัตรากำไรขั้นต้น (% GP สาขา)')).toBeTruthy();

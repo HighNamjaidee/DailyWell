@@ -12,7 +12,7 @@ const roleLabels: Record<(typeof storeRoles)[number], string> = {
   KITCHEN_PREP: 'พนักงานครัว (KITCHEN_PREP)',
 };
 
-export function RoleViewControl({ isSuperAdmin }: { isSuperAdmin: boolean }) {
+export function RoleViewControl({ isSuperAdmin, variant = 'default' }: { isSuperAdmin: boolean; variant?: 'default' | 'header' }) {
   const roleView = useRoleView();
   const [targetRole, setTargetRole] = useState<(typeof storeRoles)[number] | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -69,7 +69,7 @@ export function RoleViewControl({ isSuperAdmin }: { isSuperAdmin: boolean }) {
             aria-label="จำลองบทบาท"
             value={roleView ?? ''}
             onChange={(event) => requestChange(event.target.value)}
-            className="h-10 max-w-48 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-2 text-xs"
+            className={`h-10 max-w-48 rounded-xl border px-2 text-xs ${variant === 'header' ? 'border-[var(--dw-shell-topbar-control-border)] bg-[var(--dw-shell-topbar-control-bg)] font-bold text-[var(--dw-shell-topbar-text)]' : 'border-[var(--border-soft)] bg-[var(--bg-surface)]'}`}
           >
             <option value="">มุมมองจริง · SUPER ADMIN</option>
             {storeRoles.map((role) => <option key={role} value={role}>{roleLabels[role]}</option>)}

@@ -13,7 +13,7 @@ import { apiRequest, getSession } from "@/lib/api";
 
 type Scope = "INGREDIENT" | "PACKAGING";
 type Ingredient = {
-  item_code: string;
+  ingredient_id: string;
   item_name: string;
   item_scope: Scope;
   purchase_unit: string;
@@ -26,7 +26,7 @@ type Ingredient = {
 type FormValues = {
   shopCode: string;
   userCode: string;
-  item_code: string;
+  ingredient_id: string;
   item_name: string;
   purchase_unit: string;
   purchase_cost_thb: string;
@@ -152,7 +152,7 @@ export function IngredientCatalog({ scope }: { scope: Scope }) {
   const items = (currentData?.items ?? []).filter(
     (item) =>
       item.item_scope === scope &&
-      `${item.item_code} ${item.item_name}`
+      item.item_name
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
   );
@@ -167,7 +167,7 @@ export function IngredientCatalog({ scope }: { scope: Scope }) {
         ? {
             shopCode: currentData.shopCode,
             userCode: currentData.userCode,
-            item_code: item.item_code,
+            ingredient_id: item.ingredient_id,
             item_name: item.item_name,
             purchase_unit: item.purchase_unit,
             purchase_cost_thb: String(item.purchase_cost_thb ?? ""),
@@ -179,7 +179,7 @@ export function IngredientCatalog({ scope }: { scope: Scope }) {
         : {
             shopCode: currentData.shopCode,
             userCode: currentData.userCode,
-            item_code: "",
+            ingredient_id: "",
             item_name: "",
             purchase_unit: scope === "INGREDIENT" ? "kg" : "pack",
             purchase_cost_thb: "0",
@@ -225,7 +225,7 @@ export function IngredientCatalog({ scope }: { scope: Scope }) {
     try {
       const saved = await apiRequest<Ingredient>(
         editing
-          ? `/ingredients/${encodeURIComponent(form.item_code)}`
+          ? `/ingredients/${encodeURIComponent(form.ingredient_id)}`
           : "/ingredients",
         {
           method: editing ? "PATCH" : "POST",
@@ -234,7 +234,6 @@ export function IngredientCatalog({ scope }: { scope: Scope }) {
               ? details
               : {
                   ...details,
-                  item_code: form.item_code.trim(),
                   item_scope: scope,
                 },
           ),
@@ -254,13 +253,9 @@ export function IngredientCatalog({ scope }: { scope: Scope }) {
           ? {
               ...previous,
               items: [
-                ...previous.items.filter(
-                  (item) => item.item_code !== saved.item_code,
-                ),
+                ...previous.items.filter((item) => item.ingredient_id !== saved.ingredient_id),
                 saved,
-              ].sort((first, second) =>
-                first.item_code.localeCompare(second.item_code),
-              ),
+              ].sort((first, second) => first.item_name.localeCompare(second.item_name)),
             }
           : previous,
       );
@@ -360,7 +355,7 @@ export function IngredientCatalog({ scope }: { scope: Scope }) {
             <tbody>
               {items.map((item) => (
                 <tr
-                  key={item.item_code}
+                  key={item.ingredient_id}
                   className="border-t border-[var(--border-soft)]"
                 >
                   <td className="p-4">
@@ -368,9 +363,6 @@ export function IngredientCatalog({ scope }: { scope: Scope }) {
                       <ItemIcon item={item} />
                       <div>
                         <p className="font-semibold">{item.item_name}</p>
-                        <p className="text-xs text-[var(--text-secondary)]">
-                          {item.item_code}
-                        </p>
                       </div>
                     </div>
                   </td>
@@ -465,19 +457,6 @@ export function IngredientCatalog({ scope }: { scope: Scope }) {
                 </button>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="text-sm font-semibold">
-                  รหัส
-                  <input
-                    required
-                    maxLength={40}
-                    disabled={editing}
-                    value={form.item_code}
-                    onChange={(event) =>
-                      setForm({ ...form, item_code: event.target.value })
-                    }
-                    className={inputClass}
-                  />
-                </label>
                 <label className="text-sm font-semibold">
                   ชื่อ
                   <input

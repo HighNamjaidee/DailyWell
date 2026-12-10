@@ -26,7 +26,7 @@ describe('POS', () => {
     vi.mocked(getActualSession).mockReturnValue(session);
     vi.mocked(getSession).mockReturnValue(session);
     vi.mocked(apiRequest).mockImplementation(async (path) => {
-      if (path === '/menu-items') return [{ menu_code: 'M1', menu_name: 'ทดสอบ', pos_price_thb: 100, category: 'Food' }];
+      if (path === '/menu-items') return [{ menu_id: 'M1', menu_name: 'ทดสอบ', pos_price_thb: 100, category: 'Food' }];
       if (path === '/branches') return [{ branch_code: 'BR-02', branch_name: 'A' }, { branch_code: 'BR-03', branch_name: 'B' }];
       if (path.includes('/payment-accounts')) return [];
       if (path === '/auth/switch-branch') throw new Error('denied');
@@ -87,14 +87,14 @@ describe('POS', () => {
       user: { ...session.user, fullName: 'Second Cashier' },
     };
     vi.mocked(apiRequest).mockImplementation(async (path) => {
-      if (path === '/menu-items') return [{ menu_code: 'M1', menu_name: 'ทดสอบ', pos_price_thb: 100, category: 'Food' }];
+      if (path === '/menu-items') return [{ menu_id: 'M1', menu_name: 'ทดสอบ', pos_price_thb: 100, category: 'Food' }];
       if (path === '/branches') return [{ branch_code: 'BR-02', branch_name: 'A' }];
       if (path.includes('/payment-accounts')) return [];
       if (path === '/auth/pos-operators') return [
         { user_code: 'USER', full_name: 'Cashier', role_code: 'CASHIER' },
         { user_code: 'USER-2', full_name: 'Second Cashier', role_code: 'CASHIER' },
       ];
-      if (path === '/pos/shifts/current') return { shift_code: 'SHIFT-1', status: 'OPEN', opened_at: '2026-12-07T01:00:00Z' };
+      if (path === '/pos/shifts/current') return { status: 'OPEN', opened_at: '2026-12-07T01:00:00Z' };
       if (path === '/auth/pos-unlock') return operatorSession;
       return { discount: 0 };
     });
@@ -102,7 +102,7 @@ describe('POS', () => {
     fireEvent.click(await screen.findByRole('button', { name: /ทดสอบ/ }));
     fireEvent.click(screen.getByRole('button', { name: 'ล็อกหน้าจอและสลับผู้ปฏิบัติงาน' }));
 
-    expect(await screen.findByText('SHIFT-1')).toBeTruthy();
+    expect(await screen.findByText('กะเปิดอยู่')).toBeTruthy();
     expect(sessionStorage.getItem('dailywell-pos-locked')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: /Second Cashier/ }));
     for (const digit of ['1', '2', '3', '4', '5', '6']) fireEvent.click(screen.getByRole('button', { name: digit }));
@@ -119,8 +119,8 @@ describe('POS', () => {
   it('renders external menu images without requiring an optimizer host allowlist', async () => {
     const original = vi.mocked(apiRequest).getMockImplementation()!;
     vi.mocked(apiRequest).mockImplementation((path, options) => path === '/menu-items' ? Promise.resolve([
-      { menu_code: 'M1', menu_name: 'CDN', pos_price_thb: 100, category: 'Food', image_url: 'https://cdn.dailywell.app/menus/mnu-001-salad-box.webp' },
-      { menu_code: 'M2', menu_name: 'Other', pos_price_thb: 100, category: 'Food', image_url: 'https://images.example.test/item.webp' },
+      { menu_id: 'M1', menu_name: 'CDN', pos_price_thb: 100, category: 'Food', image_url: 'https://cdn.dailywell.app/menus/mnu-001-salad-box.webp' },
+      { menu_id: 'M2', menu_name: 'Other', pos_price_thb: 100, category: 'Food', image_url: 'https://images.example.test/item.webp' },
     ]) as never : original(path, options));
     render(<PosPage />);
     const image = await screen.findByRole('img', { name: 'CDN' });
@@ -171,7 +171,7 @@ describe('POS', () => {
   it('creates a review before confirming the same review', async () => {
     const original = vi.mocked(apiRequest).getMockImplementation()!;
     vi.mocked(apiRequest).mockImplementation((path, options) => {
-      if (path === '/order-reviews') return Promise.resolve({ review_id: 7, review_code: 'REV-7', subtotal: 100, pkg_promo_thb: 10, net_total_thb: 90 }) as never;
+      if (path === '/order-reviews') return Promise.resolve({ review_id: 7, subtotal: 100, pkg_promo_thb: 10, net_total_thb: 90 }) as never;
       if (path === '/order-reviews/7/confirm') return Promise.resolve({ order_code: 'POS-7', net_total_thb: 90 }) as never;
       if (path === '/promo-packages/evaluate') return Promise.resolve({ discount: 10 }) as never;
       return original(path, options);
@@ -183,9 +183,9 @@ describe('POS', () => {
     fireEvent.change(screen.getByLabelText('หมายเหตุ ทดสอบ'), { target: { value: 'No onion' } });
     fireEvent.change(screen.getByLabelText('วิธีชำระเงิน'), { target: { value: 'PROMPTPAY_TRANSFER' } });
     fireEvent.click(screen.getByRole('button', { name: 'ตรวจสอบรายการ' }));
-    await screen.findByText('ตรวจสอบรายการ REV-7');
+    await screen.findByRole('button', { name: 'ยืนยันบิล' });
     const reviewCall = vi.mocked(apiRequest).mock.calls.find(([path]) => path === '/order-reviews')!;
-    expect(JSON.parse(String(reviewCall[1]?.body))).toMatchObject({ customer_name: 'Customer', payment_method: 'PROMPTPAY_TRANSFER', items: [{ menu_code: 'M1', qty: 1, customer_note: 'No onion' }] });
+    expect(JSON.parse(String(reviewCall[1]?.body))).toMatchObject({ customer_name: 'Customer', payment_method: 'PROMPTPAY_TRANSFER', items: [{ menu_id: 'M1', qty: 1, customer_note: 'No onion' }] });
     fireEvent.click(screen.getByRole('button', { name: 'ยืนยันบิล' }));
     await screen.findByText('ยืนยันบิล POS-7 จำนวน ฿90');
     expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path === '/order-reviews/7/confirm')).toBe(true);

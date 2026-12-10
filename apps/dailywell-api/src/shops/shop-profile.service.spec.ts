@@ -54,6 +54,6 @@ describe('ShopProfileService.transferBranch', () => {
     await expect(service.deleteTenant(
       { userCode: 'ADMIN', shopCode: 'SHP-ADMIN', role: 'SUPER_ADMIN' },
       'SHP-BHOUSE',
-    )).rejects.toMatchObject({ message: 'Cannot delete the last PLN-BHOUSE-ALL shop' });
+    )).rejects.toMatchObject({ message: 'Cannot delete the last administrator-designated shop' });
   });
 });
