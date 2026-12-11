@@ -38,6 +38,8 @@ describe('Backoffice navigation permissions', () => {
     expect(visibleSections('SUPER_ADMIN').some((item) => item.href === '/backoffice/shop')).toBe(true);
     expect(visibleSections('SUPER_ADMIN').some((item) => item.href === '/backoffice/system-slip')).toBe(false);
     expect(visibleSections('OWNER').some((item) => item.href === '/backoffice/system-slip')).toBe(false);
+    expect(visibleSections('OWNER').some((item) => item.href === '/backoffice/device-settings')).toBe(true);
+    expect(visibleSections('CASHIER').some((item) => item.href === '/backoffice/device-settings')).toBe(false);
     expect(visibleSections(roleForView('OWNER', 'CASHIER')).some((item) => item.href === '/backoffice/catalog')).toBe(true);
   });
 
@@ -116,6 +118,27 @@ describe('Backoffice navigation permissions', () => {
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/reports/daily-dashboard?branch_code=BR-02'));
     expect(apiRequest).toHaveBeenCalledWith('/payments/transfer-alerts?branch_code=BR-02');
     expect(apiRequest).toHaveBeenCalledWith('/orders/confirmed?branch_code=BR-02');
+  });
+
+  it('shows the greeting once per day and allows it to be dismissed', () => {
+    const storageKey = 'dailywell-backoffice-greeting:OWNER-1';
+    const greeting = { name: 'สวัสดี, Owner' };
+    vi.mocked(getSession).mockReturnValue({ accessToken: 'token', user: { role: 'OWNER', userCode: 'OWNER-1', fullName: 'Owner' } } as never);
+    window.localStorage.removeItem(storageKey);
+
+    const firstVisit = renderDashboard();
+    expect(screen.getByRole('heading', greeting)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'ปิดการ์ดสวัสดี' }));
+    expect(screen.queryByRole('heading', greeting)).toBeNull();
+    firstVisit.unmount();
+
+    const sameDayVisit = renderDashboard();
+    expect(screen.queryByRole('heading', greeting)).toBeNull();
+    sameDayVisit.unmount();
+
+    window.localStorage.setItem(storageKey, '');
+    renderDashboard();
+    expect(screen.getByRole('heading', greeting)).toBeTruthy();
   });
 
   it('filters the sidebar and logs out', () => {

@@ -13,6 +13,28 @@ type SidebarMode = 'expanded' | 'rail' | 'hidden';
 type ShopPermissions = Record<string, { view?: boolean }>;
 type Branch = { branch_code: string; branch_name: string };
 type SelectableShop = { shop_code: string; shop_name: string };
+const SIDEBAR_MODE_KEY = 'dailywell-sidebar-mode';
+const SIDEBAR_COLLAPSED_KEY = 'dailywell-sidebar-collapsed';
+
+function getSidebarModeSnapshot(): SidebarMode {
+  const savedMode = window.localStorage.getItem(SIDEBAR_MODE_KEY);
+  if (savedMode === 'expanded' || savedMode === 'rail' || savedMode === 'hidden') return savedMode;
+  return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true' ? 'rail' : 'expanded';
+}
+
+function subscribeToSidebarMode(callback: () => void) {
+  window.addEventListener('storage', callback);
+  window.addEventListener('dailywell-sidebar-mode-change', callback);
+  return () => {
+    window.removeEventListener('storage', callback);
+    window.removeEventListener('dailywell-sidebar-mode-change', callback);
+  };
+}
+
+function getServerSidebarModeSnapshot(): SidebarMode {
+  return 'expanded';
+}
+
 function subscribeToHash(callback: () => void) {
   window.addEventListener('hashchange', callback);
   return () => window.removeEventListener('hashchange', callback);
@@ -40,6 +62,8 @@ export const sections: MenuItem[] = [
   { href: '/backoffice/reports-settings', title: 'ตั้งค่า', detail: 'การตั้งค่าร้านและจัดการผู้ใช้', icon: '⚙️' },
   { href: '/backoffice/excel', title: 'นำเข้าและส่งออกข้อมูล', detail: 'Import, Export และ Sync Jobs', icon: '⇄' },
   { href: '/backoffice/payment-settings', title: 'ช่องทางการจ่ายเงิน', detail: 'บัญชีธนาคาร พร้อมเพย์ และ QR', icon: '💳' },
+  { href: '/backoffice/bill-settings', title: 'รูปแบบบิลและใบเสร็จ', detail: 'หัวบิล ภาษี QR และตัวอย่างใบเสร็จ', icon: '🧾' },
+  { href: '/backoffice/device-settings', title: 'อุปกรณ์และการเชื่อมต่อ', detail: 'จัดการเครื่องพิมพ์และเชื่อมต่ออัตโนมัติ', icon: '🖨️' },
   { href: '/backoffice/promo-settings', title: 'โปรโมชันและเมนูแนะนำ', detail: 'ตั้งค่าโปรโมชันและหน้าพรีวิวลูกค้า', icon: '🏷️' },
 ];
 
@@ -81,6 +105,8 @@ const groups = [
     '/backoffice/reports-settings',
     '/backoffice/excel',
     '/backoffice/payment-settings',
+    '/backoffice/bill-settings',
+    '/backoffice/device-settings',
   ] },
 ];
 
@@ -97,19 +123,14 @@ type Props = {
 
 export function BackofficeNavigation({ children, session, pathname, pageTitle, actualRole, drawerOpen, setDrawerOpen, onLogout }: Props) {
   const [menuSearch, setMenuSearch] = useState('');
-  const [sidebarMode, setSidebarMode] = useState<SidebarMode>(() => {
-    if (typeof window === 'undefined') return 'expanded';
-    const savedMode = window.localStorage.getItem('dailywell-sidebar-mode');
-    if (savedMode === 'expanded' || savedMode === 'rail' || savedMode === 'hidden') return savedMode;
-    return window.localStorage.getItem('dailywell-sidebar-collapsed') === 'true' ? 'rail' : 'expanded';
-  });
+  const sidebarMode = useSyncExternalStore(subscribeToSidebarMode, getSidebarModeSnapshot, getServerSidebarModeSnapshot);
   const sidebarCollapsed = sidebarMode !== 'expanded';
-  useEffect(() => {
-    window.localStorage.setItem('dailywell-sidebar-mode', sidebarMode);
-    window.localStorage.setItem('dailywell-sidebar-collapsed', String(sidebarCollapsed));
-  }, [sidebarMode, sidebarCollapsed]);
   function cycleSidebarMode() {
-    setSidebarMode((current) => current === 'expanded' ? 'rail' : current === 'rail' ? 'hidden' : 'expanded');
+    const current = getSidebarModeSnapshot();
+    const next = current === 'expanded' ? 'rail' : current === 'rail' ? 'hidden' : 'expanded';
+    window.localStorage.setItem(SIDEBAR_MODE_KEY, next);
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next !== 'expanded'));
+    window.dispatchEvent(new Event('dailywell-sidebar-mode-change'));
   }
   const [branchOptions, setBranchOptions] = useState<{ shopCode: string; branches: Branch[] } | null>(null);
   const [selectableShops, setSelectableShops] = useState<SelectableShop[]>([]);
@@ -248,6 +269,7 @@ export function BackofficeNavigation({ children, session, pathname, pageTitle, a
       '/backoffice/themes': 'themes',
       '/backoffice/orders': 'pos',
       '/backoffice/kitchen': 'pos',
+      '/backoffice/device-settings': 'pos',
       '/backoffice/delivery': 'delivery',
       '/backoffice/members': 'members',
       '/backoffice/excel': 'excel',
@@ -324,7 +346,7 @@ export function BackofficeNavigation({ children, session, pathname, pageTitle, a
             <label className="relative flex min-w-0 items-center gap-1.5 rounded-[var(--radius-elem)] border border-[var(--dw-shell-topbar-control-border)] bg-[var(--dw-shell-topbar-control-bg)] px-2 py-1.5 sm:px-2.5">
               <Store className={`h-3.5 w-3.5 shrink-0 ${canSwitchShop ? 'text-emerald-300' : 'text-amber-300'}`} />
               <span className="sr-only">เลือกร้านที่กำลังดู</span>
-              <select aria-label="เลือกร้านที่กำลังดู" value={session?.user.shopCode || ''} disabled={!canSwitchShop || switchingContext} onChange={(event) => void switchShop(event.target.value)} className="max-w-[105px] cursor-pointer truncate bg-transparent text-xs font-semibold text-[var(--dw-shell-topbar-text)] outline-none disabled:cursor-not-allowed disabled:opacity-75 sm:max-w-[180px]">
+              <select aria-label="เลือกร้านที่กำลังดู" value={session?.user.shopCode || ''} disabled={!canSwitchShop || switchingContext} onChange={(event) => void switchShop(event.target.value)} className="dw-shell-context-select max-w-[105px] cursor-pointer truncate bg-transparent text-xs font-semibold text-[var(--dw-shell-topbar-text)] outline-none disabled:cursor-not-allowed disabled:opacity-75 sm:max-w-[180px]">
                 {!shopOptions.some((shop) => shop.shop_code === session?.user.shopCode) && <option value="">เลือกร้าน</option>}
                 {shopOptions.map((shop) => <option key={shop.shop_code} value={shop.shop_code} className="text-stone-900">{shop.shop_name}</option>)}
               </select>
@@ -333,7 +355,7 @@ export function BackofficeNavigation({ children, session, pathname, pageTitle, a
             <label className="relative flex min-w-0 items-center gap-1.5 rounded-[var(--radius-elem)] border border-[var(--dw-shell-topbar-control-border)] bg-[var(--dw-shell-topbar-control-bg)] px-2 py-1.5 sm:px-2.5">
               <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
               <span className="sr-only">เลือกสาขา</span>
-              <select aria-label="เลือกสาขา" value={branchSelectValue} disabled={branches.length < 2 || switchingContext} onChange={(event) => void switchBranch(event.target.value)} className="max-w-[90px] cursor-pointer truncate bg-transparent text-xs font-semibold text-[var(--dw-shell-topbar-text)] outline-none disabled:cursor-default disabled:opacity-90 sm:max-w-[160px]">
+              <select aria-label="เลือกสาขา" value={branchSelectValue} disabled={branches.length < 2 || switchingContext} onChange={(event) => void switchBranch(event.target.value)} className="dw-shell-context-select max-w-[90px] cursor-pointer truncate bg-transparent text-xs font-semibold text-[var(--dw-shell-topbar-text)] outline-none disabled:cursor-default disabled:opacity-90 sm:max-w-[160px]">
                 {branchFallback.map((branch) => <option key={branch.branch_code} value={branch.branch_code} className="text-stone-900">{branch.branch_code} · {branch.branch_name}</option>)}
                 {branchSelectOptions.map((branch) => <option key={branch.branch_code} value={branch.branch_code} className="text-stone-900">{branch.branch_code === 'ALL' ? 'ทุกสาขา' : `${branch.branch_code} · ${branch.branch_name}`}</option>)}
                 {!branchFallback.length && !branchSelectOptions.length && session?.user.branchCode && <option value={session.user.branchCode} className="text-stone-900">{currentBranchName}</option>}

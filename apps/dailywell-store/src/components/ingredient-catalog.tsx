@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Carrot, Package, Pencil, Plus, Search, X } from "lucide-react";
 import { apiRequest, getSession } from "@/lib/api";
+import { IngredientManagement } from "./ingredient-management";
 
 type Scope = "INGREDIENT" | "PACKAGING";
 type Ingredient = {
@@ -77,7 +78,7 @@ function ItemIcon({ item }: { item: Ingredient }) {
   );
 }
 
-export function IngredientCatalog({ scope }: { scope: Scope }) {
+function PackagingCatalog({ scope }: { scope: Scope }) {
   const router = useRouter();
   const session = useSyncExternalStore(
     subscribeToSession,
@@ -585,4 +586,8 @@ export function IngredientCatalog({ scope }: { scope: Scope }) {
         )}
     </main>
   );
+}
+
+export function IngredientCatalog({ scope }: { scope: Scope }) {
+  return scope === "INGREDIENT" ? <IngredientManagement /> : <PackagingCatalog scope={scope} />;
 }

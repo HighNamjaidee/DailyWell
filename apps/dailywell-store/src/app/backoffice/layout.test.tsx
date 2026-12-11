@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiRequest, getActualSession, getSession, setSession } from '@/lib/api';
 import BackofficeLayout from './layout';
@@ -51,6 +53,22 @@ describe('shared backoffice layout', () => {
     expect(screen.getByRole('button', { name: 'ย่อแถบเมนู' })).toBeTruthy();
     expect(window.localStorage.getItem('dailywell-sidebar-mode')).toBe('expanded');
     expect(window.localStorage.getItem('dailywell-sidebar-collapsed')).toBe('false');
+  });
+
+  it('hydrates with a saved sidebar mode without mismatching server markup', async () => {
+    window.localStorage.setItem('dailywell-sidebar-mode', 'rail');
+    const element = <BackofficeLayout><main>Catalog content</main></BackofficeLayout>;
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(element);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const root = hydrateRoot(container, element);
+
+    await act(async () => { await Promise.resolve(); });
+
+    expect(container.querySelector('button[title^="สลับรูปแบบแถบเมนู"]')?.getAttribute('aria-label')).toBe('ซ่อนแถบเมนู');
+    expect(consoleError.mock.calls.flat().join(' ')).not.toContain('Hydration failed');
+    await act(async () => { root.unmount(); });
+    consoleError.mockRestore();
   });
 
   it('uses the shared navigation for the dashboard route', () => {

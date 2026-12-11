@@ -1143,7 +1143,8 @@ export class OrdersService {
        JOIN dailywell.menu_items m
          ON m.shop_code=b.shop_code AND m.menu_id=b.menu_id
         AND m.stock_deduction_enabled=TRUE
-       WHERE b.shop_code=$1 AND b.menu_id=$2 AND b.is_deleted=FALSE`,
+       WHERE b.shop_code=$1 AND b.menu_id=$2 AND b.is_deleted=FALSE
+         AND i.auto_deduct_on_sale=TRUE`,
       [context.shopCode, menuId],
     );
 

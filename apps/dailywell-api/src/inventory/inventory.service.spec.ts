@@ -42,6 +42,52 @@ describe('InventoryService', () => {
     expect(query.mock.calls[0][1]).toEqual(['SHOP', 'BR-02']);
   });
 
+  it('updates branch-specific reorder and storage settings without changing stock', async () => {
+    const inventory = {
+      inventory_id: 5,
+      branch_code: 'BR-02',
+      ingredient_id: '24',
+      on_hand_recipe_qty: '120',
+      reorder_point_qty: '30',
+      storage_location: 'ตู้แช่ A1',
+    };
+    const query = vi.fn(async (sql: string) => ({
+      rows: sql.includes('SELECT branch_code FROM dailywell.branches')
+        ? [{ branch_code: 'BR-02' }]
+        : sql.includes('SELECT ingredient_id FROM dailywell.ingredients_catalog')
+          ? [{ ingredient_id: '24' }]
+          : sql.includes('INSERT INTO dailywell.branch_inventory')
+            ? [inventory]
+            : [],
+    }));
+    const service = new InventoryService({
+      query,
+      transaction: async (work: (client: unknown) => Promise<unknown>) => work({ query }),
+    } as unknown as DatabaseService);
+
+    await expect(service.updateSettings(
+      { userCode: 'USER', shopCode: 'SHOP', role: 'OWNER', branchCode: 'BR-02' },
+      { ingredient_id: '24', reorder_point_qty: 30, storage_location: 'ตู้แช่ A1' },
+    )).resolves.toEqual(inventory);
+
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('ON CONFLICT (branch_code, ingredient_id) DO UPDATE SET'),
+      ['SHOP', 'BR-02', '24', 30, 'ตู้แช่ A1'],
+    );
+    expect(query.mock.calls.some(([sql]) => sql.includes('INSERT INTO dailywell.stock_movements'))).toBe(false);
+  });
+
+  it('rejects invalid reorder thresholds and storage locations', async () => {
+    const service = createService();
+    const context = { userCode: 'USER', shopCode: 'SHOP', role: 'OWNER', branchCode: 'BR-02' };
+    await expect(service.updateSettings(context, {
+      ingredient_id: '24', reorder_point_qty: -1, storage_location: '',
+    })).rejects.toMatchObject({ status: 400 });
+    await expect(service.updateSettings(context, {
+      ingredient_id: '24', reorder_point_qty: 0, storage_location: 'x'.repeat(121),
+    })).rejects.toMatchObject({ status: 400 });
+  });
+
   it('rejects stock movement outside the active branch', async () => {
     const service = createService();
     await expect(service.movement(

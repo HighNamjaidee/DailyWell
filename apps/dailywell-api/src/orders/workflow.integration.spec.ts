@@ -52,7 +52,7 @@ describe('isolated store workflow', () => {
     database = new PGlite();
     const initial = await readFile(new URL('../../prisma/migrations/202612040001_initial_dailywell_schema/migration.sql', import.meta.url), 'utf8');
     await database.exec(initial.replace('CREATE EXTENSION IF NOT EXISTS pgcrypto;', ''));
-    for (const migration of ['202612050001_theme_button_text_color', '202612050002_system_default_theme', '202612060001_kitchen_queue', '202612060002_shop_profile', '202612070001_default_pos_pin', '202612070002_default_pos_pin_six_digits', '202612092120_add_menu_categories_tags', '202612092220_remove_catalog_classification_codes', '202612092230_catalog_numeric_ids', '202612092240_running_numbers', '202612092250_loyalty_numeric_ids', '202612092260_theme_preset_numeric_ids', '202612092270_payment_account_numeric_ids', '202612100001_promo_slots_and_customer_slides', '202612100005_catalog_display_codes', '202612100006_pos_checkout_details', '202612100007_menu_stock_deduction', '202612100008_manual_order_discount']) {
+    for (const migration of ['202612050001_theme_button_text_color', '202612050002_system_default_theme', '202612060001_kitchen_queue', '202612060002_shop_profile', '202612070001_default_pos_pin', '202612070002_default_pos_pin_six_digits', '202612092120_add_menu_categories_tags', '202612092220_remove_catalog_classification_codes', '202612092230_catalog_numeric_ids', '202612092240_running_numbers', '202612092250_loyalty_numeric_ids', '202612092260_theme_preset_numeric_ids', '202612092270_payment_account_numeric_ids', '202612100001_promo_slots_and_customer_slides', '202612100005_catalog_display_codes', '202612100006_pos_checkout_details', '202612100007_menu_stock_deduction', '202612100008_manual_order_discount', '202612100009_ingredient_management_fields']) {
       await database.exec(await readFile(new URL(`../../prisma/migrations/${migration}/migration.sql`, import.meta.url), 'utf8'));
     }
     const menus = await database.query<{ menu_id: string; menu_name: string }>(
@@ -778,6 +778,41 @@ describe('isolated store workflow', () => {
       [order.body.order_code],
     );
     expect(movements.rows).toHaveLength(0);
+  });
+
+  it('does not deduct BOM ingredients when their auto-deduct setting is off', async () => {
+    const ingredient = await request(app.getHttpServer()).post('/ingredients').auth(owner.accessToken, { type: 'bearer' })
+      .send({
+        item_name: 'Manual stock ingredient',
+        item_scope: 'INGREDIENT',
+        purchase_unit: 'kg',
+        purchase_cost_thb: 100,
+        pack_to_recipe_qty: 1000,
+        recipe_unit: 'g',
+        yield_percent: 100,
+        auto_deduct_on_sale: false,
+      }).expect(201);
+    const menu = await request(app.getHttpServer()).post('/menu-items').auth(owner.accessToken, { type: 'bearer' })
+      .send({
+        menu_name: 'Manual stock deduction test',
+        category: 'Stock tests',
+        stock_deduction_enabled: true,
+        bom: [{ ingredient_id: ingredient.body.ingredient_id, qty_per_unit: 10, recipe_unit: 'g' }],
+      }).expect(201);
+    await database.query(
+      `INSERT INTO dailywell.branch_inventory (shop_code, branch_code, ingredient_id, on_hand_recipe_qty)
+       VALUES ('SHP-DAILYWELL','BR-02',$1,100)`,
+      [ingredient.body.ingredient_id],
+    );
+
+    await request(app.getHttpServer()).post('/pos/orders').auth(owner.accessToken, { type: 'bearer' })
+      .send({ branch_code: 'BR-02', items: [{ menu_id: menu.body.menu_id, qty: 1 }] }).expect(201);
+
+    const stock = await database.query<{ on_hand_recipe_qty: string }>(
+      'SELECT on_hand_recipe_qty FROM dailywell.branch_inventory WHERE branch_code=$1 AND ingredient_id=$2',
+      ['BR-02', ingredient.body.ingredient_id],
+    );
+    expect(Number(stock.rows[0].on_hand_recipe_qty)).toBe(100);
   });
 
   it('displays editable category-based product codes while keeping numeric menu references', async () => {

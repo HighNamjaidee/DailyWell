@@ -23,7 +23,7 @@ export class InventoryService {
       ? await this.database.query(
           `SELECT i.inventory_id, i.shop_code, i.branch_code, i.ingredient_id,
                   c.item_name, c.item_scope, c.recipe_unit, i.on_hand_recipe_qty,
-                  i.reorder_point_qty
+                  i.reorder_point_qty, i.storage_location
            FROM dailywell.branch_inventory i
            JOIN dailywell.ingredients_catalog c ON c.ingredient_id = i.ingredient_id
            WHERE i.shop_code = $1 AND i.branch_code = $2 AND i.is_deleted = FALSE
@@ -33,7 +33,7 @@ export class InventoryService {
       : await this.database.query(
           `SELECT i.inventory_id, i.shop_code, i.branch_code, i.ingredient_id,
                   c.item_name, c.item_scope, c.recipe_unit, i.on_hand_recipe_qty,
-                  i.reorder_point_qty
+                  i.reorder_point_qty, i.storage_location
            FROM dailywell.branch_inventory i
            JOIN dailywell.ingredients_catalog c ON c.ingredient_id = i.ingredient_id
            WHERE i.shop_code = $1 AND i.is_deleted = FALSE
@@ -42,6 +42,65 @@ export class InventoryService {
         );
 
     return result.rows;
+  }
+
+  async updateSettings(context: AuthContext, body: Record<string, unknown>) {
+    const branchCode = String(body.branch_code ?? context.branchCode);
+    const ingredientId = String(body.ingredient_id ?? '');
+    const reorderPoint = Number(body.reorder_point_qty);
+    const storageLocation = body.storage_location;
+    if (
+      branchCode === 'ALL' ||
+      !/^[1-9][0-9]*$/.test(ingredientId) ||
+      !Number.isFinite(reorderPoint) ||
+      reorderPoint < 0 ||
+      reorderPoint > 9999999999.9999 ||
+      typeof storageLocation !== 'string' ||
+      storageLocation.length > 120
+    ) throw new BadRequestException('Invalid inventory settings');
+    if (context.branchCode !== 'ALL' && context.branchCode !== branchCode) {
+      throw new BadRequestException('Branch outside assigned scope');
+    }
+
+    return this.database.transaction(async (client) => {
+      const branch = await client.query(
+        `SELECT branch_code FROM dailywell.branches
+         WHERE shop_code=$1 AND branch_code=$2 AND is_deleted=FALSE`,
+        [context.shopCode, branchCode],
+      );
+      if (!branch.rows.length) throw new BadRequestException('Branch not found');
+      const item = await client.query(
+        `SELECT ingredient_id FROM dailywell.ingredients_catalog
+         WHERE shop_code=$1 AND ingredient_id=$2 AND is_deleted=FALSE`,
+        [context.shopCode, ingredientId],
+      );
+      if (!item.rows.length) throw new BadRequestException('Ingredient not found');
+
+      const result = await client.query(
+        `INSERT INTO dailywell.branch_inventory
+         (shop_code, branch_code, ingredient_id, on_hand_recipe_qty,
+          reorder_point_qty, storage_location)
+         VALUES ($1,$2,$3,0,$4,$5)
+         ON CONFLICT (branch_code, ingredient_id) DO UPDATE SET
+           reorder_point_qty=EXCLUDED.reorder_point_qty,
+           storage_location=EXCLUDED.storage_location,
+           updated_at=NOW()
+         RETURNING inventory_id, shop_code, branch_code, ingredient_id,
+                   on_hand_recipe_qty, reorder_point_qty, storage_location`,
+        [context.shopCode, branchCode, ingredientId, reorderPoint, storageLocation.trim()],
+      );
+      await client.query(
+        `INSERT INTO dailywell.audit_logs
+         (shop_code, branch_code, actor_user_code, actor_role_code, action_type,
+          target_table, target_id, after_data)
+         VALUES ($1,$2,$3,$4,'UPDATE_INVENTORY_SETTINGS','branch_inventory',$5,$6::jsonb)`,
+        [
+          context.shopCode, branchCode, context.userCode, context.role, ingredientId,
+          JSON.stringify({ reorderPoint, storageLocation: storageLocation.trim() }),
+        ],
+      );
+      return result.rows[0];
+    });
   }
 
   async movement(context: AuthContext, body: Record<string, unknown>) {

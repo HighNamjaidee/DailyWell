@@ -27,8 +27,21 @@ body {
   font-family: "IBM Plex Sans Thai", "Prompt", "Inter", sans-serif;
   font-size: var(--base-font-size);
 }
-button, input, textarea, select { font: inherit; }
+/* button, input, textarea, select { font: inherit; } */
 input, textarea, select { color: var(--text-primary); background: var(--bg-surface); }
+
+select:not(.appearance-none) {
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 1rem) 50%,
+    calc(100% - 0.75rem) 50%;
+  background-repeat: no-repeat;
+  background-size: 0.25rem 0.25rem;
+  padding-right: 2.5rem;
+}
 
 .liff-card {
   border: 1px solid color-mix(in srgb, var(--text-secondary) 12%, transparent);

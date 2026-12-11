@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ArrowRight, BellRing, ChartNoAxesCombined, CircleDollarSign, Download, ReceiptText, TicketPercent, UserRound } from 'lucide-react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ArrowRight, BellRing, ChartNoAxesCombined, CircleDollarSign, Download, ReceiptText, TicketPercent, UserRound, X } from 'lucide-react';
 import { apiRequest, downloadApi, getActualSession, getSession } from '@/lib/api';
 import { useRouter } from 'next/navigation';
 import { newTabProps, visibleSections } from '@/components/backoffice-navigation';
@@ -24,6 +24,17 @@ function subscribeToSession(callback: () => void) {
   return () => window.removeEventListener('dailywell-session-change', callback);
 }
 
+function bangkokDateKey() {
+  const dateParts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Bangkok',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const part = (type: Intl.DateTimeFormatPartTypes) => dateParts.find((item) => item.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
 export default function BackofficePage() {
   const router = useRouter();
   const session = useSyncExternalStore(subscribeToSession, () => getSession(), () => null);
@@ -36,6 +47,21 @@ export default function BackofficePage() {
   const [alerts, setAlerts] = useState<Record<string, unknown>[] | null>(null);
   const [orders, setOrders] = useState<Record<string, unknown>[] | null>(null);
   const [orderError, setOrderError] = useState('');
+  const [greetingVisibleFor, setGreetingVisibleFor] = useState<string | null>(null);
+  const checkedGreetingUser = useRef<string | null>(null);
+  const greetingUser = session?.user.userCode || session?.user.email || session?.user.shopCode;
+  useEffect(() => {
+    if (!greetingUser || checkedGreetingUser.current === greetingUser) return;
+    checkedGreetingUser.current = greetingUser;
+    const storageKey = `dailywell-backoffice-greeting:${greetingUser}`;
+    const today = bangkokDateKey();
+    if (window.localStorage.getItem(storageKey) === today) return;
+    window.localStorage.setItem(storageKey, today);
+    // Read browser storage after hydration so the server and first client render match.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setGreetingVisibleFor(greetingUser);
+  }, [greetingUser]);
+  const greetingVisible = greetingVisibleFor === greetingUser;
   useEffect(() => {
     if (!getSession()) {
       router.replace('/login');
@@ -88,7 +114,7 @@ export default function BackofficePage() {
   const reportTime = overview?.as_of && Number.isFinite(Date.parse(overview.as_of)) ? new Date(overview.as_of).toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }) : null;
   return (
     <main className="mx-auto w-full max-w-7xl space-y-7 px-4 py-6 sm:px-6">
-          <section className="dw-card flex items-center gap-4 p-4 sm:p-5"><div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[var(--accent)] text-[var(--on-accent)]"><UserRound className="h-6 w-6" /></div><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="font-bold">สวัสดี, {session?.user.fullName || 'ผู้ใช้งาน'}</h2><span className="dw-cut-tag px-2 py-0.5 text-xs font-bold">{role || '-'}</span></div><p className="mt-1 text-sm font-semibold">{activeRoleCopy.title}</p><p className="mt-1 text-xs text-[var(--text-secondary)]">{activeRoleCopy.scope} · {activeRoleCopy.description}</p></div></section>
+          {greetingVisible && <section className="dw-card flex items-center justify-between gap-4 p-4 sm:p-5"><div className="flex min-w-0 items-center gap-4"><div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[var(--accent)] text-[var(--on-accent)]"><UserRound className="h-6 w-6" /></div><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="font-bold">สวัสดี, {session?.user.fullName || 'ผู้ใช้งาน'}</h2><span className="dw-cut-tag px-2 py-0.5 text-xs font-bold">{role || '-'}</span></div><p className="mt-1 text-sm font-semibold">{activeRoleCopy.title}</p><p className="mt-1 text-xs text-[var(--text-secondary)]">{activeRoleCopy.scope} · {activeRoleCopy.description}</p></div></div><button type="button" aria-label="ปิดการ์ดสวัสดี" onClick={() => setGreetingVisibleFor(null)} className="shrink-0 rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"><X className="h-4 w-4" /></button></section>}
 
           <section aria-labelledby="overview-heading"><div className="mb-3 flex flex-wrap items-end justify-between gap-2"><h2 id="overview-heading" className="text-lg font-bold">ภาพรวมผลการดำเนินงานวันนี้</h2><span className="text-xs text-[var(--text-secondary)]">{session?.user.branchCode === 'ALL' ? 'ทุกสาขา' : `สาขา ${session?.user.branchCode || '-'}`}</span></div><div className="mb-4 h-0.5 bg-gradient-to-r from-[var(--cut-accent)] to-transparent" />
             {['OWNER', 'MANAGER', 'SUPER_ADMIN'].includes(role ?? '') ? <><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[

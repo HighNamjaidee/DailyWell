@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daily Well — ตั้งค่ารูปแบบบิลและใบเสร็จรับเงิน</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&family=Noto+Sans+Thai:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              dark: '#1B4332',
+              DEFAULT: '#2D6A4F',
+              mid: '#40916C',
+              soft: '#E8F3EC',
+              tint: '#D8EBE0',
+            },
+            surface: {
+              bg: '#F6FAF7',
+              card: '#FFFFFF',
+              warm: '#EDF5F0',
+              border: '#D5E5DC',
+              text: '#1B4332',
+              muted: '#4A6B5D',
+            }
+          },
+          fontFamily: {
+            sans: ['"DM Sans"', '"Noto Sans Thai"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', '"Noto Sans Thai"', 'monospace'],
+          },
+          boxShadow: {
+            'card': '0 4px 16px -4px rgba(27, 67, 50, 0.06)',
+            'receipt': '0 14px 34px -10px rgba(27, 67, 50, 0.16)',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #F6FAF7;
+      color: #1B4332;
+      font-family: 'DM Sans', 'Noto Sans Thai', sans-serif;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #EDF5F0; }
+    ::-webkit-scrollbar-thumb { background: #9FC2AE; border-radius: 9999px; }
+
+    select:not(.appearance-none) {
+      appearance: none;
+      background-image:
+        linear-gradient(45deg, transparent 50%, currentColor 50%),
+        linear-gradient(135deg, currentColor 50%, transparent 50%);
+      background-position:
+        calc(100% - 1rem) 50%,
+        calc(100% - 0.75rem) 50%;
+      background-repeat: no-repeat;
+      background-size: 0.25rem 0.25rem;
+      padding-right: 2.5rem;
+    }
+
+    /* Serrated Thermal Paper Edge Effect */
+    .receipt-paper {
+      position: relative;
+      background: #FFFFFF;
+    }
+    .receipt-paper::before,
+    .receipt-paper::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 8px;
+      background-size: 16px 8px;
+      background-repeat: repeat-x;
+    }
+    .receipt-paper::before {
+      top: -8px;
+      background-image: linear-gradient(135deg, transparent 50%, #FFFFFF 50%),
+                        linear-gradient(225deg, transparent 50%, #FFFFFF 50%);
+    }
+    .receipt-paper::after {
+      bottom: -8px;
+      background-image: linear-gradient(45deg, transparent 50%, #FFFFFF 50%),
+                        linear-gradient(315deg, transparent 50%, #FFFFFF 50%);
+    }
+
+    /* Print Thermal Receipt Only */
+    @media print {
+      body * { visibility: hidden; }
+      #receipt-print-target, #receipt-print-target * { visibility: visible; }
+      #receipt-print-target {
+        position: fixed;
+        left: 50%;
+        top: 0;
+        transform: translateX(-50%);
+        box-shadow: none !important;
+        border: none !important;
+        margin: 0 !important;
+      }
+      .receipt-paper::before, .receipt-paper::after { display: none !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Header Bar -->
+  <header class="bg-brand-dark text-white border-b border-white/10 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30 shadow-md">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-brand-soft text-brand-dark font-extrabold flex items-center justify-center shadow-2xs">
+        🧾
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="text-[11px] font-bold text-emerald-300 uppercase tracking-wider">ศูนย์ควบคุมระบบ • ตั้งค่าระบบ</span>
+        </div>
+        <h1 class="text-base sm:text-lg font-extrabold leading-tight">ตั้งค่ารูปแบบบิลและใบเสร็จรับเงิน (Bill & Receipt Settings)</h1>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button onclick="resetBillSettings()"
+        class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold transition">
+        ↺ คืนค่าเริ่มต้น
+      </button>
+      <button onclick="window.print()"
+        class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-bold transition flex items-center gap-1.5">
+        <span>🖨️</span>
+        <span>พิมพ์ทดสอบบิล</span>
+      </button>
+      <button onclick="saveBillSettings()"
+        class="px-4 py-2 rounded-xl bg-brand-mid hover:bg-brand text-white text-xs sm:text-sm font-extrabold shadow-sm border border-white/15 transition">
+        ✓ บันทึกการตั้งค่า
+      </button>
+    </div>
+  </header>
+
+  <!-- Main 2-Column Layout: Left Settings Controls | Right Live Thermal Receipt Preview -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+    <!-- =====================================================================
+         LEFT 7 COLS: CONFIGURATION SECTIONS
+    ====================================================================== -->
+    <div class="lg:col-span-7 space-y-5">
+
+      <!-- Preset Store Selector -->
+      <div class="bg-white border border-surface-border rounded-3xl p-4 sm:p-5 shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div class="text-xs font-bold text-brand">โหลดข้อมูลต้นแบบตามร้านค้า</div>
+          <div class="text-xs text-surface-muted">เลือกดึงชื่อร้าน ที่อยู่ และเบอร์โทรอัตโนมัติ</div>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="loadStorePreset('dailywell')" id="preset-btn-dailywell"
+            class="px-3 py-1.5 rounded-xl text-xs font-extrabold border transition bg-brand text-white border-brand">
+            Daily Well (สาขาหลัก)
+          </button>
+          <button onclick="loadStorePreset('besties')" id="preset-btn-besties"
+            class="px-3 py-1.5 rounded-xl text-xs font-extrabold border transition bg-surface-bg text-brand-dark border-surface-border hover:bg-brand-soft">
+            Bestie’s House คาเฟ่ไอติม
+          </button>
+        </div>
+      </div>
+
+      <!-- SECTION 1: ขนาดกระดาษ & รูปแบบหัวบิล -->
+      <section class="bg-white border border-surface-border rounded-3xl p-5 sm:p-6 shadow-card space-y-4">
+        <div class="flex items-center justify-between border-b border-surface-border pb-3">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-xl bg-brand-soft text-brand-dark font-bold flex items-center justify-center text-sm">1</span>
+            <div>
+              <h2 class="text-sm sm:text-base font-extrabold text-brand-dark">ขนาดกระดาษและข้อมูลหัวบิล (Header & Paper)</h2>
+              <p class="text-xs text-surface-muted">กำหนดขนาดเครื่องพิมพ์ความร้อนและข้อมูลร้านที่จะแสดงด้านบนใบเสร็จ</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Paper Size & Font Style -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block min-h-8 text-xs font-bold text-surface-muted mb-1.5">ขนาดหน้ากว้างกระดาษความร้อน</label>
+            <div class="grid grid-cols-2 gap-2 bg-surface-warm p-1 rounded-2xl border border-surface-border">
+              <button type="button" onclick="updateSetting('paperWidth', '80mm')" id="btn-paper-80"
+                class="py-2 px-3 rounded-xl text-xs font-extrabold transition bg-brand text-white shadow-2xs">
+                80 mm (มาตรฐาน)
+              </button>
+              <button type="button" onclick="updateSetting('paperWidth', '58mm')" id="btn-paper-58"
+                class="py-2 px-3 rounded-xl text-xs font-extrabold transition text-brand-dark hover:bg-white/70">
+                58 mm (พกพา)
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label class="block min-h-8 text-xs font-bold text-surface-muted mb-1.5">ประเภทหัวเอกสาร</label>
+            <select id="inp-docTitle" onchange="updateSetting('docTitle', this.value)"
+              class="w-full h-10 px-3.5 bg-surface-bg border border-surface-border rounded-xl text-xs sm:text-sm font-bold text-brand-dark focus:outline-none focus:border-brand">
+              <option value="ใบเสร็จรับเงิน / ใบกำกับภาษีอย่างย่อ">ใบเสร็จรับเงิน / ใบกำกับภาษีอย่างย่อ</option>
+              <option value="ใบเสร็จรับเงิน (RECEIPT)">ใบเสร็จรับเงิน (RECEIPT)</option>
+              <option value="ใบสรุปรายการสั่งซื้อ (ORDER SLIP)">ใบสรุปรายการสั่งซื้อ (ORDER SLIP)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Store Info Inputs -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+          <div>
+            <label class="block min-h-8 text-xs font-bold text-surface-muted mb-1">ชื่อร้านค้าบนหัวบิล</label>
+            <input id="inp-storeName" type="text" oninput="updateSetting('storeName', this.value)"
+              class="w-full h-10 px-3.5 bg-surface-bg border border-surface-border rounded-xl text-sm font-bold text-brand-dark focus:outline-none focus:border-brand" />
+          </div>
+          <div>
+            <label class="block min-h-8 text-xs font-bold text-surface-muted mb-1">ชื่อสาขา</label>
+            <input id="inp-branchName" type="text" oninput="updateSetting('branchName', this.value)"
+              class="w-full h-10 px-3.5 bg-surface-bg border border-surface-border rounded-xl text-sm font-semibold text-brand-dark focus:outline-none focus:border-brand" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block min-h-8 text-xs font-bold text-surface-muted mb-1">ที่อยู่ร้านค้า</label>
+            <input id="inp-address" type="text" oninput="updateSetting('address', this.value)"
+              class="w-full h-10 px-3.5 bg-surface-bg border border-surface-border rounded-xl text-xs sm:text-sm text-brand-dark focus:outline-none focus:border-brand" />
+          </div>
+          <div>
+            <label class="block min-h-8 text-xs font-bold text-surface-muted mb-1">เบอร์โทรศัพท์</label>
+            <input id="inp-phone" type="text" oninput="updateSetting('phone', this.value)"
+              class="w-full h-10 px-3.5 bg-surface-bg border border-surface-border rounded-xl text-sm font-semibold text-brand-dark focus:outline-none focus:border-brand" />
+          </div>
+          <div>
+            <label class="block min-h-8 text-xs font-bold text-surface-muted mb-1">เลขประจำตัวผู้เสียภาษี (Tax ID)</label>
+            <input id="inp-taxId" type="text" oninput="updateSetting('taxId', this.value)"
+              class="w-full h-10 px-3.5 bg-surface-bg border border-surface-border rounded-xl text-sm font-mono text-brand-dark focus:outline-none focus:border-brand" />
+          </div>
+        </div>
+
+        <!-- Header Toggles -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-2 border-t border-surface-border/70">
+          <label class="flex items-center gap-2 p-2.5 rounded-xl bg-surface-bg border border-surface-border cursor-pointer text-xs font-bold text-brand-dark">
+            <input id="chk-showLogo" type="checkbox" checked onchange="updateSetting('showLogo', this.checked)" class="w-4 h-4 rounded accent-brand" />
+            <span>แสดงโลโก้ร้าน</span>
+          </label>
+          <label class="flex items-center gap-2 p-2.5 rounded-xl bg-surface-bg border border-surface-border cursor-pointer text-xs font-bold text-brand-dark">
+            <input id="chk-showTaxId" type="checkbox" checked onchange="updateSetting('showTaxId', this.checked)" class="w-4 h-4 rounded accent-brand" />
+            <span>แสดงเลขผู้เสียภาษี</span>
+          </label>
+          <label class="flex items-center gap-2 p-2.5 rounded-xl bg-surface-bg border border-surface-border cursor-pointer text-xs font-bold text-brand-dark">
+            <input id="chk-showQueueNumber" type="checkbox" checked onchange="updateSetting('showQueueNumber', this.checked)" class="w-4 h-4 rounded accent-brand" />
+            <span>แสดงหมายเลขคิวตัวใหญ่</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- SECTION 2: รูปแบบเลขที่บิล, ภาษี (VAT) & การแสดงผลรายการ -->
+      <section class="bg-white border border-surface-border rounded-3xl p-5 sm:p-6 shadow-card space-y-4">
+        <div class="flex items-center gap-2.5 border-b border-surface-border pb-3">
+          <span class="w-8 h-8 rounded-xl bg-brand-soft text-brand-dark font-bold flex items-center justify-center text-sm">2</span>
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-brand-dark">เลขที่ใบเสร็จ ภาษี และรายละเอียดรายการ (Numbering & Tax)</h2>
+            <p class="text-xs text-surface-muted">ตั้งค่ารูปแบบรหัสบิล การคำนวณ VAT 7% และข้อมูลลูกค้า/สมาชิก</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label class="block min-h-8 text-xs font-bold text-surface-muted mb-1">คำนำหน้าเลขที่บิล (Prefix)</label>
+            <input id="inp-receiptPrefix" type="text" value="INV-2612-" oninput="updateSetting('receiptPrefix', this.value)"
+              class="w-full h-10 px-3.5 bg-surface-bg border border-surface-border rounded-xl text-sm font-mono font-bold text-brand-dark focus:outline-none focus:border-brand" />
+          </div>
+          <div>
+            <label class="block min-h-8 text-xs font-bold text-surface-muted mb-1">รูปแบบภาษีมูลค่าเพิ่ม (VAT)</label>
+            <select id="inp-vatMode" onchange="updateSetting('vatMode', this.value)"
+              class="w-full h-10 px-3 bg-surface-bg border border-surface-border rounded-xl text-xs sm:text-sm font-bold text-brand-dark focus:outline-none focus:border-brand">
+              <option value="NONE">ไม่คิด VAT (ร้านค้าทั่วไป)</option>
+              <option value="INCLUDED">ราคารวม VAT 7% แล้ว (VAT Included)</option>
+              <option value="EXCLUDED">บวกเพิ่ม VAT 7% (VAT Excluded)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block min-h-8 text-xs font-bold text-surface-muted mb-1">ค่าบริการ (Service Charge %)</label>
+            <div class="relative">
+              <input id="inp-serviceCharge" type="number" min="0" max="20" step="1" value="0" oninput="updateSetting('serviceCharge', parseFloat(this.value) || 0)"
+                class="w-full h-10 px-3.5 pr-9 bg-surface-bg border border-surface-border rounded-xl text-sm font-bold text-brand-dark focus:outline-none focus:border-brand" />
+              <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-surface-muted">%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Item & Customer Display Toggles -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-surface-border/70">
+          <label class="flex items-center justify-between p-3 rounded-xl bg-surface-bg border border-surface-border cursor-pointer">
+            <span class="text-xs font-bold text-brand-dark">แสดงชื่อพนักงานแคชเชียร์ & ประเภทออเดอร์</span>
+            <input id="chk-showCashier" type="checkbox" checked onchange="updateSetting('showCashier', this.checked)" class="w-4 h-4 rounded accent-brand" />
+          </label>
+          <label class="flex items-center justify-between p-3 rounded-xl bg-surface-bg border border-surface-border cursor-pointer">
+            <span class="text-xs font-bold text-brand-dark">แสดงรหัสเมนู (SKU) หน้ารายการอาหาร</span>
+            <input id="chk-showItemSku" type="checkbox" checked onchange="updateSetting('showItemSku', this.checked)" class="w-4 h-4 rounded accent-brand" />
+          </label>
+          <label class="flex items-center justify-between p-3 rounded-xl bg-surface-bg border border-surface-border cursor-pointer">
+            <span class="text-xs font-bold text-brand-dark">แสดงหมายเหตุรายเมนู (เช่น แยกน้ำสลัด)</span>
+            <input id="chk-showItemNotes" type="checkbox" checked onchange="updateSetting('showItemNotes', this.checked)" class="w-4 h-4 rounded accent-brand" />
+          </label>
+          <label class="flex items-center justify-between p-3 rounded-xl bg-surface-bg border border-surface-border cursor-pointer">
+            <span class="text-xs font-bold text-brand-dark">แสดงสรุปแต้มสะสมสมาชิก (Loyalty Points)</span>
+            <input id="chk-showMemberPoints" type="checkbox" checked onchange="updateSetting('showMemberPoints', this.checked)" class="w-4 h-4 rounded accent-brand" />
+          </label>
+        </div>
+      </section>
+
+      <!-- SECTION 3: ท้ายบิล & การเพิ่ม QR Code ท้ายใบเสร็จ -->
+      <section class="bg-white border border-surface-border rounded-3xl p-5 sm:p-6 shadow-card space-y-4">
+        <div class="flex items-center gap-2.5 border-b border-surface-border pb-3">
+          <span class="w-8 h-8 rounded-xl bg-brand-soft text-brand-dark font-bold flex items-center justify-center text-sm">3</span>
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-brand-dark">ข้อความท้ายบิล และวิธีเพิ่ม QR Code (Footer & QR Setup)</h2>
+            <p class="text-xs text-surface-muted">เพิ่มข้อความขอบคุณ รหัส Wi-Fi และเลือกใส่ QR Code จากลิงก์ URL หรืออัปโหลดไฟล์รูปภาพ</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-surface-muted mb-1">ข้อความขอบคุณท้ายใบเสร็จ</label>
+            <textarea id="inp-footerNote" rows="2" oninput="updateSetting('footerNote', this.value)"
+              class="w-full px-3.5 py-2 bg-surface-bg border border-surface-border rounded-xl text-xs sm:text-sm text-brand-dark focus:outline-none focus:border-brand"></textarea>
+          </div>
+          <div class="space-y-2.5">
+            <div>
+              <label class="block min-h-8 text-xs font-bold text-surface-muted mb-1">รหัส Wi-Fi สำหรับลูกค้า (เว้นว่างได้)</label>
+              <input id="inp-wifiInfo" type="text" oninput="updateSetting('wifiInfo', this.value)"
+                class="w-full h-10 px-3.5 bg-surface-bg border border-surface-border rounded-xl text-xs sm:text-sm font-semibold text-brand-dark focus:outline-none focus:border-brand" />
+            </div>
+            <label class="flex items-center justify-between p-2.5 rounded-xl bg-surface-bg border border-surface-border cursor-pointer">
+              <span class="text-xs font-bold text-brand-dark">เปิดใช้งาน QR Code ท้ายใบเสร็จ</span>
+              <input id="chk-showFooterQr" type="checkbox" checked onchange="updateSetting('showFooterQr', this.checked)" class="w-4 h-4 rounded accent-brand" />
+            </label>
+          </div>
+        </div>
+
+        <!-- QR Code Configuration Panel -->
+        <div id="footer-qr-caption-box" class="bg-surface-warm/70 border border-surface-border rounded-2xl p-4 space-y-3.5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-brand-dark">เลือกวิธีเพิ่มรูป QR Code:</span>
+            <div class="grid grid-cols-2 gap-1.5 bg-white p-1 rounded-xl border border-surface-border">
+              <button type="button" onclick="updateSetting('qrSourceType', 'URL')" id="btn-qr-mode-url"
+                class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition bg-brand text-white">
+                🔗 สร้างจากลิงก์ URL
+              </button>
+              <button type="button" onclick="updateSetting('qrSourceType', 'UPLOAD')" id="btn-qr-mode-upload"
+                class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition text-brand-dark hover:bg-surface-bg">
+                🖼️ อัปโหลดรูปภาพ QR
+              </button>
+            </div>
+          </div>
+
+          <!-- Mode A: Generate from Link URL -->
+          <div id="qr-input-url-panel" class="space-y-1.5">
+            <label class="block text-xs font-bold text-surface-muted">ลิงก์ปลายทาง (เช่น LINE OA, แบบประเมินความพึงพอใจ, หรือเพจร้าน)</label>
+            <input id="inp-footerQrUrl" type="url" placeholder="https://line.me/R/ti/p/@dailywell"
+              oninput="updateSetting('footerQrUrl', this.value)"
+              class="w-full h-10 px-3.5 bg-white border border-surface-border rounded-xl text-xs sm:text-sm font-mono text-brand-dark focus:outline-none focus:border-brand" />
+          </div>
+
+          <!-- Mode B: Upload Custom QR Image -->
+          <div id="qr-input-upload-panel" class="hidden space-y-2">
+            <label class="block text-xs font-bold text-surface-muted">อัปโหลดไฟล์รูปภาพ QR Code (.PNG, .JPG, .WEBP)</label>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <label class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-extrabold cursor-pointer transition shadow-2xs">
+                <span>📂 เลือกไฟล์รูป QR Code</span>
+                <input type="file" accept="image/*" onchange="handleQrImageUpload(event)" class="hidden" />
+              </label>
+              <span id="qr-upload-filename" class="text-xs text-surface-muted font-medium">ยังไม่ได้เลือกไฟล์รูปภาพ</span>
+              <button type="button" id="btn-clear-qr-upload" onclick="clearUploadedQrImage()" class="hidden text-xs font-bold text-red-600 hover:underline">
+                ลบรูปที่อัปโหลด
+              </button>
+            </div>
+          </div>
+
+          <!-- Caption under QR Code -->
+          <div>
+            <label class="block min-h-8 text-xs font-bold text-surface-muted mb-1">ข้อความคำอธิบายใต้ QR Code</label>
+            <input id="inp-footerQrLabel" type="text" oninput="updateSetting('footerQrLabel', this.value)"
+              class="w-full h-10 px-3.5 bg-white border border-surface-border rounded-xl text-xs sm:text-sm text-brand-dark focus:outline-none focus:border-brand" />
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- =====================================================================
+         RIGHT 5 COLS: LIVE THERMAL RECEIPT PREVIEW
+    ====================================================================== -->
+    <div class="lg:col-span-5 lg:sticky lg:top-20 flex flex-col items-center space-y-3">
+      <div class="w-full flex items-center justify-between bg-white border border-surface-border rounded-2xl px-4 py-2.5 shadow-card">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span class="text-xs font-extrabold text-brand-dark">ตัวอย่างใบเสร็จจริง (Live Preview)</span>
+        </div>
+        <span id="preview-width-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-brand-soft text-brand-dark border border-surface-border">
+          กระดาษ 80mm
+        </span>
+      </div>
+
+      <!-- Simulated Thermal Receipt Container -->
+      <div class="w-full py-6 px-3 bg-surface-warm/90 border border-surface-border rounded-3xl flex justify-center overflow-x-auto">
+        <div id="receipt-print-target" class="receipt-paper shadow-receipt text-stone-900 font-mono transition-all duration-200 w-[340px] px-5 py-6">
+          <!-- Rendered dynamically by renderReceiptPreview() -->
+        </div>
+      </div>
+
+      <p class="text-[11px] text-surface-muted text-center">
+        * ตัวอย่างจำลองการพิมพ์บนเครื่องพิมพ์ความร้อน (Thermal Printer) ยอดเงินและรายการอ้างอิงจากเมนูจริงในระบบ
+      </p>
+    </div>
+
+  </main>
+
+  <script>
+    // Default Receipt Configuration State
+    const DEFAULT_BILL_SETTINGS = {
+      paperWidth: '80mm',
+      docTitle: 'ใบเสร็จรับเงิน / ใบกำกับภาษีอย่างย่อ',
+      storeName: 'Daily Well',
+      branchName: 'สาขาหลัก (หน้ามหาวิทยาลัย)',
+      address: 'หน้ามหาวิทยาลัย สาขาหลัก เมือง สุพรรณบุรี 72000',
+      phone: '082-921-9912',
+      taxId: '0725568001429',
+      showLogo: true,
+      showTaxId: true,
+      showQueueNumber: true,
+      receiptPrefix: 'INV-2612-',
+      vatMode: 'INCLUDED', // 'NONE' | 'INCLUDED' | 'EXCLUDED'
+      serviceCharge: 0,
+      showCashier: true,
+      showItemSku: true,
+      showItemNotes: true,
+      showMemberPoints: true,
+      footerNote: 'ขอบคุณที่เลือกดูแลสุขภาพกับ Daily Well\nพบกันใหม่มื้อหน้านะครับ 🌿',
+      wifiInfo: 'DailyWell_FreeWifi (รหัส: healthy123)',
+      showFooterQr: true,
+      qrSourceType: 'URL', // 'URL' | 'UPLOAD'
+      footerQrUrl: 'https://line.me/R/ti/p/@dailywell',
+      uploadedQrDataUrl: '',
+      uploadedQrFileName: '',
+      footerQrLabel: 'สแกนเพิ่มเพื่อน LINE OA สะสมแต้ม & สั่งปิ่นโตล่วงหน้า'
+    };
+
+    let billSettings = { ...DEFAULT_BILL_SETTINGS };
+
+    // Sample Order Items for Live Preview
+    const SAMPLE_RECEIPT_ITEMS = [
+      { sku: 'SL-01', name: 'สลัดอกไก่ซูวีอะโวคาโด', qty: 1, price: 119.00, note: 'แยกน้ำสลัดงาคั่ว' },
+      { sku: 'DR-25', name: 'น้ำจิ้มซีฟู้ดพริกป่นคั่ว (6g)', qty: 1, price: 59.00, note: '' },
+      { sku: 'RN-02', name: 'ไอศกรีมกรีกโยเกิร์ตมังคุดสด', qty: 1, price: 75.00, note: '' }
+    ];
+
+    function showToast(msg) {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'bg-brand-dark text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-lg border border-white/15 flex items-center gap-2 transition-opacity duration-300';
+      el.innerHTML = `<span class="text-emerald-300">✓</span><span>${msg}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 2600);
+    }
+
+    function handleQrImageUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        billSettings.uploadedQrDataUrl = e.target.result;
+        billSettings.uploadedQrFileName = file.name;
+        billSettings.qrSourceType = 'UPLOAD';
+        syncFormInputsFromState();
+        renderReceiptPreview();
+        showToast(`อัปโหลดรูป QR Code "${file.name}" เรียบร้อยแล้ว`);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearUploadedQrImage() {
+      billSettings.uploadedQrDataUrl = '';
+      billSettings.uploadedQrFileName = '';
+      syncFormInputsFromState();
+      renderReceiptPreview();
+      showToast('ลบรูปภาพ QR Code ที่อัปโหลดแล้ว');
+    }
+
+    function syncFormInputsFromState() {
+      document.getElementById('inp-docTitle').value = billSettings.docTitle;
+      document.getElementById('inp-storeName').value = billSettings.storeName;
+      document.getElementById('inp-branchName').value = billSettings.branchName;
+      document.getElementById('inp-address').value = billSettings.address;
+      document.getElementById('inp-phone').value = billSettings.phone;
+      document.getElementById('inp-taxId').value = billSettings.taxId;
+
+      document.getElementById('chk-showLogo').checked = billSettings.showLogo;
+      document.getElementById('chk-showTaxId').checked = billSettings.showTaxId;
+      document.getElementById('chk-showQueueNumber').checked = billSettings.showQueueNumber;
+
+      document.getElementById('inp-receiptPrefix').value = billSettings.receiptPrefix;
+      document.getElementById('inp-vatMode').value = billSettings.vatMode;
+      document.getElementById('inp-serviceCharge').value = billSettings.serviceCharge;
+
+      document.getElementById('chk-showCashier').checked = billSettings.showCashier;
+      document.getElementById('chk-showItemSku').checked = billSettings.showItemSku;
+      document.getElementById('chk-showItemNotes').checked = billSettings.showItemNotes;
+      document.getElementById('chk-showMemberPoints').checked = billSettings.showMemberPoints;
+
+      document.getElementById('inp-footerNote').value = billSettings.footerNote;
+      document.getElementById('inp-wifiInfo').value = billSettings.wifiInfo;
+      document.getElementById('chk-showFooterQr').checked = billSettings.showFooterQr;
+      document.getElementById('inp-footerQrUrl').value = billSettings.footerQrUrl || '';
+      document.getElementById('inp-footerQrLabel').value = billSettings.footerQrLabel;
+
+      // Update Paper Width Toggle Buttons
+      const is80 = billSettings.paperWidth === '80mm';
+      document.getElementById('btn-paper-80').className = is80
+        ? 'py-2 px-3 rounded-xl text-xs font-extrabold transition bg-brand text-white shadow-2xs'
+        : 'py-2 px-3 rounded-xl text-xs font-extrabold transition text-brand-dark hover:bg-white/70';
+      document.getElementById('btn-paper-58').className = !is80
+        ? 'py-2 px-3 rounded-xl text-xs font-extrabold transition bg-brand text-white shadow-2xs'
+        : 'py-2 px-3 rounded-xl text-xs font-extrabold transition text-brand-dark hover:bg-white/70';
+
+      // QR Config Panel visibility & mode switcher
+      document.getElementById('footer-qr-caption-box').classList.toggle('hidden', !billSettings.showFooterQr);
+      const isUrlMode = billSettings.qrSourceType !== 'UPLOAD';
+      document.getElementById('btn-qr-mode-url').className = isUrlMode
+        ? 'px-3 py-1.5 rounded-lg text-xs font-extrabold transition bg-brand text-white'
+        : 'px-3 py-1.5 rounded-lg text-xs font-extrabold transition text-brand-dark hover:bg-surface-bg';
+      document.getElementById('btn-qr-mode-upload').className = !isUrlMode
+        ? 'px-3 py-1.5 rounded-lg text-xs font-extrabold transition bg-brand text-white'
+        : 'px-3 py-1.5 rounded-lg text-xs font-extrabold transition text-brand-dark hover:bg-surface-bg';
+
+      document.getElementById('qr-input-url-panel').classList.toggle('hidden', !isUrlMode);
+      document.getElementById('qr-input-upload-panel').classList.toggle('hidden', isUrlMode);
+
+      const fileNameEl = document.getElementById('qr-upload-filename');
+      const clearBtnEl = document.getElementById('btn-clear-qr-upload');
+      if (billSettings.uploadedQrFileName) {
+        fileNameEl.textContent = `ไฟล์ที่เลือก: ${billSettings.uploadedQrFileName}`;
+        clearBtnEl.classList.remove('hidden');
+      } else {
+        fileNameEl.textContent = 'ยังไม่ได้เลือกไฟล์รูปภาพ';
+        clearBtnEl.classList.add('hidden');
+      }
+    }
+
+    function updateSetting(key, value) {
+      billSettings[key] = value;
+      syncFormInputsFromState();
+      renderReceiptPreview();
+    }
+
+    function loadStorePreset(preset) {
+      if (preset === 'dailywell') {
+        billSettings.storeName = 'Daily Well';
+        billSettings.branchName = 'สาขาหลัก (หน้ามหาวิทยาลัย)';
+        billSettings.address = 'หน้ามหาวิทยาลัย สาขาหลัก เมือง สุพรรณบุรี 72000';
+        billSettings.phone = '082-921-9912';
+        billSettings.taxId = '0725568001429';
+        billSettings.footerNote = 'ขอบคุณที่เลือกดูแลสุขภาพกับ Daily Well\nพบกันใหม่มื้อหน้านะครับ 🌿';
+        billSettings.footerQrUrl = 'https://line.me/R/ti/p/@dailywell';
+        billSettings.footerQrLabel = 'สแกนเพิ่มเพื่อน LINE OA สะสมแต้ม & สั่งปิ่นโตล่วงหน้า';
+        document.getElementById('preset-btn-dailywell').className = 'px-3 py-1.5 rounded-xl text-xs font-extrabold border transition bg-brand text-white border-brand';
+        document.getElementById('preset-btn-besties').className = 'px-3 py-1.5 rounded-xl text-xs font-extrabold border transition bg-surface-bg text-brand-dark border-surface-border hover:bg-brand-soft';
+      } else {
+        billSettings.storeName = "Bestie's House คาเฟ่ไอติมโฮมเมด";
+        billSettings.branchName = 'สาขาสนามชัย (คาเฟ่หลัก)';
+        billSettings.address = '86 ม.4 สนามชัย เมือง สุพรรณบุรี 72000';
+        billSettings.phone = '082-921-9912';
+        billSettings.taxId = '0725567008911';
+        billSettings.footerNote = "ขอบคุณที่แวะมาเติมความหวานที่ Bestie's House 🍨\nIG: @your_bestie_icream";
+        billSettings.footerQrUrl = 'https://www.instagram.com/your_bestie_icream';
+        billSettings.footerQrLabel = "สแกนติดตาม Instagram @your_bestie_icream";
+        document.getElementById('preset-btn-besties').className = 'px-3 py-1.5 rounded-xl text-xs font-extrabold border transition bg-brand text-white border-brand';
+        document.getElementById('preset-btn-dailywell').className = 'px-3 py-1.5 rounded-xl text-xs font-extrabold border transition bg-surface-bg text-brand-dark border-surface-border hover:bg-brand-soft';
+      }
+      syncFormInputsFromState();
+      renderReceiptPreview();
+      showToast(`โหลดข้อมูลต้นแบบ "${billSettings.storeName}" แล้ว`);
+    }
+
+    function resetBillSettings() {
+      billSettings = { ...DEFAULT_BILL_SETTINGS };
+      syncFormInputsFromState();
+      renderReceiptPreview();
+      showToast('คืนค่าการตั้งค่าบิลเป็นค่าเริ่มต้นแล้ว');
+    }
+
+    function saveBillSettings() {
+      showToast('บันทึกการตั้งค่ารูปแบบบิลเรียบร้อยแล้ว');
+    }
+
+    function fmtNum(n) {
+      return Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function buildQrImageSrc() {
+      if (billSettings.qrSourceType === 'UPLOAD' && billSettings.uploadedQrDataUrl) {
+        return billSettings.uploadedQrDataUrl;
+      }
+      const targetUrl = (billSettings.footerQrUrl || 'https://line.me/R/ti/p/@dailywell').trim();
+      return `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=4&data=${encodeURIComponent(targetUrl)}`;
+    }
+
+    function renderReceiptPreview() {
+      const target = document.getElementById('receipt-print-target');
+      const badge = document.getElementById('preview-width-badge');
+      const is58 = billSettings.paperWidth === '58mm';
+
+      badge.textContent = `กระดาษ ${billSettings.paperWidth}`;
+      target.style.width = is58 ? '255px' : '340px';
+      target.className = `receipt-paper shadow-receipt text-stone-900 font-mono transition-all duration-200 ${
+        is58 ? 'px-3.5 py-5 text-[10px]' : 'px-5 py-6 text-xs'
+      }`;
+
+      // Financial Calculations
+      const subtotal = SAMPLE_RECEIPT_ITEMS.reduce((sum, item) => sum + item.price * item.qty, 0); // 253.00
+      const memberDiscount = 13.00; // Gold 5% discount sample
+      const afterDiscount = subtotal - memberDiscount; // 240.00
+      const serviceAmt = afterDiscount * ((billSettings.serviceCharge || 0) / 100);
+      const beforeVat = afterDiscount + serviceAmt;
+
+      let vatAmt = 0;
+      let netTotal = beforeVat;
+      let vatableBase = beforeVat;
+
+      if (billSettings.vatMode === 'INCLUDED') {
+        vatableBase = beforeVat / 1.07;
+        vatAmt = beforeVat - vatableBase;
+        netTotal = beforeVat;
+      } else if (billSettings.vatMode === 'EXCLUDED') {
+        vatAmt = beforeVat * 0.07;
+        netTotal = beforeVat + vatAmt;
+      }
+
+      const cashPaid = Math.ceil(netTotal / 100) * 100;
+      const changeAmt = cashPaid - netTotal;
+      const qrSrc = buildQrImageSrc();
+
+      target.innerHTML = `
+        <!-- Queue Number Banner -->
+        ${billSettings.showQueueNumber ? `
+          <div class="text-center mb-3 pb-2.5 border-b border-dashed border-stone-400">
+            <div class="text-[10px] uppercase tracking-widest text-stone-500">QUEUE NO.</div>
+            <div class="${is58 ? 'text-2xl' : 'text-3xl'} font-extrabold tracking-tight text-stone-900 leading-none mt-0.5">A-018</div>
+          </div>
+        ` : ''}
+
+        <!-- Store Header -->
+        <div class="text-center space-y-1 pb-3 border-b border-dashed border-stone-400">
+          ${billSettings.showLogo ? `
+            <div class="w-10 h-10 mx-auto mb-1.5 rounded-xl bg-stone-900 text-white font-extrabold text-sm flex items-center justify-center">
+              DW
+            </div>
+          ` : ''}
+          <div class="${is58 ? 'text-sm' : 'text-base'} font-extrabold text-stone-900 leading-tight">
+            ${billSettings.storeName || 'Daily Well'}
+          </div>
+          ${billSettings.branchName ? `<div class="font-bold text-stone-700">${billSettings.branchName}</div>` : ''}
+          ${billSettings.address ? `<div class="text-[10px] text-stone-600 leading-snug">${billSettings.address}</div>` : ''}
+          ${billSettings.phone ? `<div class="text-[10px] text-stone-600">โทร: ${billSettings.phone}</div>` : ''}
+          ${billSettings.showTaxId && billSettings.taxId ? `<div class="text-[10px] text-stone-600">TAX ID: ${billSettings.taxId}</div>` : ''}
+        </div>
+
+        <!-- Document Title & Meta -->
+        <div class="py-2.5 border-b border-dashed border-stone-400 space-y-1">
+          <div class="text-center font-extrabold text-stone-900 py-0.5">${billSettings.docTitle}</div>
+          <div class="flex justify-between text-[10px] text-stone-700">
+            <span>เลขที่: ${billSettings.receiptPrefix}0042</span>
+            <span>10/12/2026 18:30</span>
+          </div>
+          ${billSettings.showCashier ? `
+            <div class="flex justify-between text-[10px] text-stone-700">
+              <span>ประเภท: ทานที่ร้าน (โต๊ะ 3)</span>
+              <span>แคชเชียร์: กัญญา</span>
+            </div>
+          ` : ''}
+        </div>
+
+        <!-- Line Items -->
+        <div class="py-2.5 border-b border-dashed border-stone-400 space-y-2">
+          ${SAMPLE_RECEIPT_ITEMS.map(item => `
+            <div>
+              <div class="flex justify-between items-start gap-2 font-bold text-stone-900">
+                <div class="flex-1 leading-snug">
+                  ${billSettings.showItemSku ? `<span class="text-stone-500 font-normal">[${item.sku}]</span> ` : ''}${item.name}
+                </div>
+                <span class="shrink-0">${fmtNum(item.price * item.qty)}</span>
+              </div>
+              <div class="flex justify-between text-[10px] text-stone-600 pl-2">
+                <span>${item.qty} x ${fmtNum(item.price)}</span>
+                ${billSettings.showItemNotes && item.note ? `<span>*${item.note}</span>` : ''}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        <!-- Totals & Tax Breakdown -->
+        <div class="py-2.5 border-b border-dashed border-stone-400 space-y-1 text-[11px]">
+          <div class="flex justify-between text-stone-700">
+            <span>รวมรายการ (${SAMPLE_RECEIPT_ITEMS.length} ชิ้น)</span>
+            <span>${fmtNum(subtotal)}</span>
+          </div>
+          <div class="flex justify-between text-stone-700">
+            <span>ส่วนลดสมาชิก Gold (5%)</span>
+            <span>-${fmtNum(memberDiscount)}</span>
+          </div>
+          ${billSettings.serviceCharge > 0 ? `
+            <div class="flex justify-between text-stone-700">
+              <span>ค่าบริการ (${billSettings.serviceCharge}%)</span>
+              <span>${fmtNum(serviceAmt)}</span>
+            </div>
+          ` : ''}
+          ${billSettings.vatMode === 'INCLUDED' ? `
+            <div class="flex justify-between text-[10px] text-stone-500">
+              <span>มูลค่าสินค้าก่อนภาษี</span>
+              <span>${fmtNum(vatableBase)}</span>
+            </div>
+            <div class="flex justify-between text-[10px] text-stone-500">
+              <span>ภาษีมูลค่าเพิ่ม (VAT 7% รวมใน)</span>
+              <span>${fmtNum(vatAmt)}</span>
+            </div>
+          ` : ''}
+          ${billSettings.vatMode === 'EXCLUDED' ? `
+            <div class="flex justify-between text-stone-700">
+              <span>ภาษีมูลค่าเพิ่ม (VAT 7%)</span>
+              <span>${fmtNum(vatAmt)}</span>
+            </div>
+          ` : ''}
+
+          <div class="pt-1.5 mt-1 border-t border-stone-300 flex justify-between items-baseline font-extrabold ${is58 ? 'text-sm' : 'text-base'} text-stone-900">
+            <span>ยอดสุทธิ (NET)</span>
+            <span>฿${fmtNum(netTotal)}</span>
+          </div>
+
+          <div class="pt-1 flex justify-between text-[10px] text-stone-700">
+            <span>ชำระโดย: เงินสด</span>
+            <span>รับเงิน: ${fmtNum(cashPaid)}</span>
+          </div>
+          <div class="flex justify-between text-[10px] font-bold text-stone-800">
+            <span>เงินทอน</span>
+            <span>${fmtNum(changeAmt)}</span>
+          </div>
+        </div>
+
+        <!-- Member Loyalty Summary -->
+        ${billSettings.showMemberPoints ? `
+          <div class="py-2 border-b border-dashed border-stone-400 text-[10px] space-y-0.5 text-stone-800">
+            <div class="font-bold">สมาชิก: คุณพิมพ์ชนก (081-234-5678)</div>
+            <div class="flex justify-between">
+              <span>แต้มที่ได้รับบิลนี้: +${Math.floor(netTotal / 25)} แต้ม</span>
+              <span class="font-bold">คงเหลือ: ${320 + Math.floor(netTotal / 25)} แต้ม</span>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- Footer & Dynamic / Uploaded QR Code -->
+        <div class="pt-3 text-center space-y-2.5">
+          ${billSettings.footerNote ? `
+            <div class="text-[10px] text-stone-700 whitespace-pre-line leading-relaxed font-semibold">${billSettings.footerNote}</div>
+          ` : ''}
+
+          ${billSettings.wifiInfo ? `
+            <div class="inline-block px-2.5 py-1 rounded bg-stone-100 border border-stone-300 text-[10px] font-bold text-stone-800">
+              Wi-Fi: ${billSettings.wifiInfo}
+            </div>
+          ` : ''}
+
+          ${billSettings.showFooterQr ? `
+            <div class="pt-1 flex flex-col items-center space-y-1.5">
+              <div class="w-24 h-24 p-1.5 border border-stone-300 rounded-xl bg-white flex items-center justify-center overflow-hidden">
+                <img src="${qrSrc}" alt="QR Code ท้ายใบเสร็จ" class="w-full h-full object-contain" />
+              </div>
+              <div class="text-[9px] text-stone-600 max-w-[230px] leading-tight">${billSettings.footerQrLabel}</div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    window.onload = function () {
+      syncFormInputsFromState();
+      renderReceiptPreview();
+    };
+  </script>
+</body>
+</html>

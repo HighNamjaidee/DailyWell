@@ -26,6 +26,8 @@ const titles: Record<string, string> = {
   '/backoffice/users': 'ผู้ใช้และสิทธิ์',
   '/backoffice/shop': 'ตั้งค่าระบบ',
   '/backoffice/payment-settings': 'ตั้งค่าช่องทางการจ่ายเงิน',
+  '/backoffice/bill-settings': 'ตั้งค่ารูปแบบบิลและใบเสร็จรับเงิน',
+  '/backoffice/device-settings': 'ตั้งค่าอุปกรณ์และการเชื่อมต่อ',
   '/backoffice/promo-settings': 'โปรโมชันและเมนูแนะนำ',
 };
 

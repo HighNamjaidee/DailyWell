@@ -11,7 +11,7 @@ const context = {
 
 function createService() {
   const query = vi.fn(async (_sql: string) => ({ rows: [] as Array<Record<string, unknown>> }));
-  const clientQuery = vi.fn(async (sql: string, _values?: unknown[]) => ({
+  const clientQuery = vi.fn(async (sql: string, _values?: unknown[]): Promise<{ rows: Array<Record<string, unknown>> }> => ({
     rows: sql.includes('INSERT INTO dailywell.menu_items') || sql.includes('SELECT menu_id FROM dailywell.menu_items')
       ? [{ menu_id: 17 }]
       : [],
@@ -24,6 +24,44 @@ function createService() {
 }
 
 describe('CatalogService classification identifiers', () => {
+  it('stores ingredient category, supplier, seasons, and auto-deduct settings', async () => {
+    const { service, clientQuery } = createService();
+    const saved = { ingredient_id: 24, item_name: 'Avocado', item_scope: 'INGREDIENT' };
+    clientQuery.mockImplementation(async (sql) => ({
+      rows: sql.includes('INSERT INTO dailywell.ingredients_catalog') ? [saved] : [],
+    }));
+
+    await expect(service.createIngredient(context, {
+      item_scope: 'INGREDIENT',
+      item_name: 'Avocado',
+      category: 'ผักและผลไม้สด',
+      supplier: 'โครงการหลวง',
+      seasons: ['WINTER'],
+      auto_deduct_on_sale: false,
+    })).resolves.toEqual(saved);
+
+    const insert = clientQuery.mock.calls.find(([sql]) => sql.includes('INSERT INTO dailywell.ingredients_catalog'));
+    expect(insert?.[0]).toContain('category');
+    expect(insert?.[0]).toContain('auto_deduct_on_sale');
+    expect(insert?.[1]).toContain('โครงการหลวง');
+    expect(insert?.[1]).toContainEqual(['WINTER']);
+    expect(insert?.[1]).toContain(false);
+  });
+
+  it('rejects invalid ingredient season and deduction settings', async () => {
+    const { service, transaction } = createService();
+    await expect(service.patchIngredient(context, '24', { seasons: ['MONSOON'] })).rejects.toThrow('Invalid seasons');
+    await expect(service.patchIngredient(context, '24', { auto_deduct_on_sale: 'false' })).rejects.toThrow('Invalid auto_deduct_on_sale');
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('includes ingredient IDs in menu BOM summaries', async () => {
+    const { service, query } = createService();
+    await service.listMenus(context);
+
+    expect(query.mock.calls.some(([sql]) => sql.includes("'ingredient_id', i.ingredient_id"))).toBe(true);
+  });
+
   it('creates categories with a normalized product prefix', async () => {
     const { service, query } = createService();
     const category = { category_id: 7, category_name: 'Food', product_prefix: 'FOOD', sort_order: 0, is_active: true };

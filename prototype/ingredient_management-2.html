@@ -1,0 +1,1278 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daily Well — จัดการวัตถุดิบและคลังสินค้า (Ingredient Management)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&family=Noto+Sans+Thai:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              dark: '#1B4332',
+              DEFAULT: '#2D6A4F',
+              mid: '#40916C',
+              soft: '#E8F3EC',
+              tint: '#D8EBE0',
+            },
+            surface: {
+              bg: '#F6FAF7',
+              card: '#FFFFFF',
+              warm: '#EDF5F0',
+              border: '#D5E5DC',
+              text: '#1B4332',
+              muted: '#4A6B5D',
+            }
+          },
+          fontFamily: {
+            sans: ['"DM Sans"', '"Noto Sans Thai"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', '"Noto Sans Thai"', 'monospace'],
+          },
+          boxShadow: {
+            'card': '0 4px 16px -4px rgba(27, 67, 50, 0.06)',
+            'soft': '0 10px 28px -10px rgba(27, 67, 50, 0.12)',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #F6FAF7;
+      color: #1B4332;
+      font-family: 'DM Sans', 'Noto Sans Thai', sans-serif;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #EDF5F0; }
+    ::-webkit-scrollbar-thumb { background: #9FC2AE; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #40916C; }
+
+    select:not(.appearance-none) {
+      appearance: none;
+      background-image:
+        linear-gradient(45deg, transparent 50%, currentColor 50%),
+        linear-gradient(135deg, currentColor 50%, transparent 50%);
+      background-position:
+        calc(100% - 1rem) 50%,
+        calc(100% - 0.75rem) 50%;
+      background-repeat: no-repeat;
+      background-size: 0.25rem 0.25rem;
+      padding-right: 2.5rem;
+    }
+
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- =====================================================================
+       TOP HEADER BAR
+  ====================================================================== -->
+  <header class="bg-brand-dark text-white sticky top-0 z-30 shadow-md overflow-hidden">
+    <!-- Subtle Botanical Background Accents -->
+    <div class="pointer-events-none select-none absolute -top-8 right-10 text-white/[0.05] text-8xl font-bold">🌿</div>
+    <div class="pointer-events-none select-none absolute -bottom-10 left-1/3 text-white/[0.04] text-8xl">🍃</div>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 relative z-10">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+
+        <!-- Brand Logo & Title -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-3.5">
+            <!-- Daily Well Botanical Leaf Logo -->
+            <div class="w-11 h-11 rounded-2xl bg-brand-soft flex items-center justify-center shadow-sm shrink-0 border border-white/20">
+              <svg width="26" height="26" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M25 6C15.5 6 7 12.2 7 21.5C7 23.2 7.4 24.8 8.1 26.2C14.8 26.2 25 21.6 25 6Z" fill="#40916C" stroke="#1B4332" stroke-width="2" stroke-linejoin="round"/>
+                <path d="M7.5 25.5C12.5 20.5 17.5 15.5 22.5 10.5" stroke="#F6FAF7" stroke-width="2" stroke-linecap="round"/>
+                <path d="M13 19.5H17.5M16.5 15.5H20.5" stroke="#F6FAF7" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xl font-bold tracking-tight text-white">Daily Well</span>
+                <span class="text-[11px] uppercase tracking-[1.5px] bg-brand-mid/50 border border-white/15 px-2.5 py-0.5 rounded-full text-brand-soft font-medium">
+                  Ingredients &amp; Inventory
+                </span>
+              </div>
+              <p class="text-xs text-brand-soft/85 mt-0.5">
+                จัดการวัตถุดิบ ราคาทุนสุทธิ (% Yield) สต็อกคงคลัง และฤดูกาลที่มีจำหน่าย
+              </p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       MAIN WORKSPACE
+  ====================================================================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-5">
+
+    <!-- 0. UNIFIED PAGE HEADER CARD (MATCHING CATALOG / PRODUCT PAGE STYLE) -->
+    <div id="page-header-banner" class="bg-surface-warm border border-surface-border rounded-3xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-card">
+      <!-- Rendered dynamically by renderPageHeaderBanner() -->
+    </div>
+
+    <!-- 1. KPI SUMMARY CARDS -->
+    <div id="kpi-summary-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <!-- Rendered dynamically -->
+    </div>
+
+    <!-- 2. SEARCH, CATEGORY, SEASON, SUPPLIER & STOCK STATUS FILTERS -->
+    <div class="bg-white border border-surface-border rounded-3xl p-4 sm:p-5 shadow-card space-y-3.5">
+      <div class="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+        <!-- Search Input -->
+        <div class="relative flex-1 max-w-md">
+          <svg class="w-4 h-4 text-surface-muted absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+          </svg>
+          <input id="filter-search" type="text" placeholder="ค้นหารหัสวัตถุดิบ ชื่อวัตถุดิบ หรือแหล่งซื้อ..."
+            oninput="renderIngredientsTable()"
+            class="w-full pl-10 pr-4 py-2 bg-surface-bg border border-surface-border rounded-xl text-sm text-brand-dark placeholder-surface-muted/75 focus:outline-none focus:border-brand transition" />
+        </div>
+
+        <!-- Dropdown Filters -->
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="filter-category" onchange="renderIngredientsTable()"
+            class="bg-surface-bg border border-surface-border rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-brand-dark focus:outline-none focus:border-brand cursor-pointer">
+            <option value="ALL">หมวดหมู่: ทั้งหมด</option>
+            <option value="โปรตีนและเนื้อสัตว์">โปรตีนและเนื้อสัตว์</option>
+            <option value="ผักและผลไม้สด">ผักและผลไม้สด</option>
+            <option value="ซอส เบส และเครื่องปรุง">ซอส เบส และเครื่องปรุง</option>
+            <option value="ผลิตภัณฑ์นมและโยเกิร์ต">ผลิตภัณฑ์นมและโยเกิร์ต</option>
+            <option value="ชุดวัตถุดิบปิ่นโต">ชุดวัตถุดิบปิ่นโต</option>
+          </select>
+
+          <select id="filter-season" onchange="renderIngredientsTable()"
+            class="bg-brand-soft/75 border border-surface-border rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-brand-dark focus:outline-none focus:border-brand cursor-pointer">
+            <option value="ALL">ฤดูกาล: ทั้งหมด</option>
+            <option value="YEAR_ROUND">🌿 ทั้งปี</option>
+            <option value="SUMMER">☀️ ร้อน</option>
+            <option value="RAINY">🌧️ ฝน</option>
+            <option value="WINTER">❄️ หนาว</option>
+          </select>
+
+          <select id="filter-supplier" onchange="renderIngredientsTable()"
+            class="bg-surface-bg border border-surface-border rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-brand-dark focus:outline-none focus:border-brand cursor-pointer">
+            <option value="ALL">แหล่งวัตถุดิบ: ทั้งหมด</option>
+            <option value="แม็คโคร (Makro)">แม็คโคร (Makro)</option>
+            <option value="เกษตรกรท้องถิ่น / ตลาดสด">เกษตรกรท้องถิ่น / ตลาดสด</option>
+            <option value="โครงการหลวง">โครงการหลวง</option>
+            <option value="ผลิตเองในครัว (In-house)">ผลิตเองในครัว (In-house)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Quick Stock Status Filter Pills -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-surface-border/70">
+        <div class="flex flex-wrap items-center gap-1.5" id="stock-status-pills">
+          <button onclick="setStockStatusFilter('ALL')" data-status="ALL"
+            class="px-3 py-1 rounded-full text-xs font-extrabold border transition bg-brand text-white border-brand">
+            ทั้งหมด
+          </button>
+          <button onclick="setStockStatusFilter('NORMAL')" data-status="NORMAL"
+            class="px-3 py-1 rounded-full text-xs font-bold border transition bg-surface-bg text-brand-dark border-surface-border hover:bg-brand-soft">
+            ● สต็อกปกติ
+          </button>
+          <button onclick="setStockStatusFilter('LOW')" data-status="LOW"
+            class="px-3 py-1 rounded-full text-xs font-bold border transition bg-surface-bg text-amber-800 border-surface-border hover:bg-amber-50">
+            ⚠ ใกล้หมด (ต่ำกว่าจุดสั่งซื้อ)
+          </button>
+          <button onclick="setStockStatusFilter('OUT')" data-status="OUT"
+            class="px-3 py-1 rounded-full text-xs font-bold border transition bg-surface-bg text-red-700 border-surface-border hover:bg-red-50">
+            ✕ สินค้าหมดสต็อก
+          </button>
+        </div>
+
+        <button onclick="exportIngredientsCsv()"
+          class="text-xs font-bold text-brand hover:text-brand-dark flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-brand-soft transition">
+          <span>📥</span>
+          <span>ส่งออกรายการ (CSV)</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 3. INGREDIENTS TABLE -->
+    <div class="bg-white border border-surface-border rounded-3xl shadow-card overflow-hidden">
+      <div class="overflow-x-auto overflow-y-auto max-h-[62vh] relative">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead class="sticky top-0 z-20 bg-surface-warm shadow-2xs">
+            <tr class="bg-surface-warm border-b border-surface-border text-xs uppercase text-brand-dark">
+              <th class="py-3.5 px-4 font-extrabold bg-surface-warm">รหัส / ชื่อวัตถุดิบ</th>
+              <th class="py-3.5 px-3 font-extrabold bg-surface-warm">หมวดหมู่ & ฤดูกาล</th>
+              <th class="py-3.5 px-3 font-extrabold bg-surface-warm">แหล่งซื้อหลัก</th>
+              <th class="py-3.5 px-3 font-extrabold text-right bg-surface-warm">ราคาซื้อยกแพ็ก</th>
+              <th class="py-3.5 px-3 font-extrabold text-right bg-surface-warm">ต้นทุนสุทธิ/หน่วยสูตร</th>
+              <th class="py-3.5 px-3 font-extrabold text-right bg-surface-warm">คงเหลือในคลัง</th>
+              <th class="py-3.5 px-3 font-extrabold text-center bg-surface-warm">ใช้ในสูตร</th>
+              <th class="py-3.5 px-4 font-extrabold text-center bg-surface-warm">จัดการ</th>
+            </tr>
+          </thead>
+          <tbody id="ingredients-tbody" class="divide-y divide-surface-border/70">
+            <!-- Rendered by JS -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- =====================================================================
+       MODAL 1: ADD / EDIT INGREDIENT & YIELD COST CALCULATOR
+  ====================================================================== -->
+  <div id="ingredient-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-5">
+    <div class="bg-surface-bg border border-surface-border rounded-3xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+
+      <!-- Modal Header -->
+      <div class="bg-white border-b border-surface-border px-6 py-4 flex items-center justify-between shrink-0">
+        <div>
+          <span id="ing-modal-subtitle" class="text-[11px] font-bold text-brand uppercase tracking-wider">ฐานข้อมูลวัตถุดิบกลาง</span>
+          <h2 id="ing-modal-title" class="text-lg font-extrabold text-brand-dark">เพิ่มวัตถุดิบใหม่</h2>
+        </div>
+        <button onclick="closeIngredientModal()" class="p-2 rounded-xl text-surface-muted hover:bg-surface-warm hover:text-brand-dark transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
+
+        <!-- Basic Info -->
+        <div class="bg-white border border-surface-border rounded-2xl p-5 shadow-card space-y-4">
+          <h3 class="text-sm font-extrabold text-brand-dark border-b border-surface-border pb-2">1. ข้อมูลทั่วไปและแหล่งวัตถุดิบ</h3>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-surface-muted mb-1">รหัสวัตถุดิบ (SKU)</label>
+              <input id="form-ing-code" type="text" class="w-full px-3.5 py-2 bg-surface-bg border border-surface-border rounded-xl text-sm font-mono font-bold text-brand-dark focus:outline-none focus:border-brand" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-bold text-surface-muted mb-1">ชื่อวัตถุดิบ</label>
+              <input id="form-ing-name" type="text" placeholder="เช่น อกไก่ซูวีหั่นเต๋า, พริกป่นคั่วหอม..."
+                class="w-full px-3.5 py-2 bg-surface-bg border border-surface-border rounded-xl text-sm font-bold text-brand-dark focus:outline-none focus:border-brand" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-surface-muted mb-1">หมวดหมู่วัตถุดิบ</label>
+              <select id="form-ing-category" class="w-full px-3.5 py-2 bg-surface-bg border border-surface-border rounded-xl text-sm font-semibold text-brand-dark focus:outline-none focus:border-brand">
+                <option value="โปรตีนและเนื้อสัตว์">โปรตีนและเนื้อสัตว์</option>
+                <option value="ผักและผลไม้สด">ผักและผลไม้สด</option>
+                <option value="ซอส เบส และเครื่องปรุง">ซอส เบส และเครื่องปรุง</option>
+                <option value="ผลิตภัณฑ์นมและโยเกิร์ต">ผลิตภัณฑ์นมและโยเกิร์ต</option>
+                <option value="ชุดวัตถุดิบปิ่นโต">ชุดวัตถุดิบปิ่นโต</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-surface-muted mb-1">แหล่งซื้อ / ซัพพลายเออร์หลัก</label>
+              <select id="form-ing-supplier" class="w-full px-3.5 py-2 bg-surface-bg border border-surface-border rounded-xl text-sm font-semibold text-brand-dark focus:outline-none focus:border-brand">
+                <option value="แม็คโคร (Makro)">แม็คโคร (Makro)</option>
+                <option value="เกษตรกรท้องถิ่น / ตลาดสด">เกษตรกรท้องถิ่น / ตลาดสด</option>
+                <option value="โครงการหลวง">โครงการหลวง</option>
+                <option value="ผลิตเองในครัว (In-house)">ผลิตเองในครัว (In-house)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Image URL & Live Preview -->
+          <div>
+            <label class="block text-xs font-bold text-surface-muted mb-1">URL รูปภาพวัตถุดิบ (Image URL)</label>
+            <div class="flex items-center gap-3">
+              <img id="form-ing-image-preview"
+                src="https://placehold.co/96x96/E8F3EC/1B4332?text=ING"
+                onerror="this.onerror=null; this.src='https://placehold.co/96x96/E8F3EC/1B4332?text=ING';"
+                alt="ตัวอย่างรูปวัตถุดิบ"
+                class="w-12 h-12 rounded-xl object-cover border border-surface-border bg-surface-warm shrink-0" />
+              <input id="form-ing-image" type="url" placeholder="https://example.com/ingredient.jpg"
+                oninput="updateFormImagePreview(this.value)"
+                class="flex-1 px-3.5 py-2 bg-surface-bg border border-surface-border rounded-xl text-xs font-medium text-brand-dark focus:outline-none focus:border-brand" />
+            </div>
+          </div>
+
+          <!-- Season Selection -->
+          <div>
+            <label class="block text-xs font-bold text-surface-muted mb-1.5">ฤดูกาลที่มีวัตถุดิบ (Seasonal Availability)</label>
+            <div id="form-ing-seasons" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <!-- Rendered by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Purchase Unit & Yield Cost Calculator -->
+        <div class="bg-white border border-surface-border rounded-2xl p-5 shadow-card space-y-4">
+          <div class="flex items-center justify-between border-b border-surface-border pb-2">
+            <div>
+              <h3 class="text-sm font-extrabold text-brand-dark">2. การคำนวณราคาทุนและ % Yield (ปริมาณที่ใช้ได้จริง)</h3>
+              <p class="text-[11px] text-surface-muted">คำนวณต้นทุนต่อหน่วยสูตร (g / ml / ชิ้น) อัตโนมัติหลังหักส่วนสูญเสียจากการตัดแต่ง</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-surface-muted mb-1">ราคาซื้อยกแพ็ก (฿)</label>
+              <input id="form-pack-price" type="number" step="any" min="0" oninput="recalcFormUnitCost()"
+                class="w-full px-3 py-2 bg-surface-bg border border-surface-border rounded-xl text-sm font-extrabold text-brand-dark focus:outline-none focus:border-brand" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-surface-muted mb-1">ปริมาณต่อแพ็ก</label>
+              <input id="form-pack-size" type="number" step="any" min="0.01" oninput="recalcFormUnitCost()"
+                class="w-full px-3 py-2 bg-surface-bg border border-surface-border rounded-xl text-sm font-bold text-brand-dark focus:outline-none focus:border-brand" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-surface-muted mb-1">หน่วยที่ใช้ในสูตร</label>
+              <select id="form-recipe-unit" onchange="recalcFormUnitCost()"
+                class="w-full px-3 py-2 bg-surface-bg border border-surface-border rounded-xl text-sm font-bold text-brand-dark focus:outline-none focus:border-brand">
+                <option value="g">กรัม (g)</option>
+                <option value="ml">มิลลิลิตร (ml)</option>
+                <option value="ฟอง">ฟอง</option>
+                <option value="แพ็ก">แพ็ก</option>
+                <option value="ชิ้น">ชิ้น</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-surface-muted mb-1">% Yield (เนื้อสุทธิ)</label>
+              <div class="relative">
+                <input id="form-yield-pct" type="number" step="1" min="1" max="100" oninput="recalcFormUnitCost()"
+                  class="w-full px-3 py-2 bg-surface-bg border border-surface-border rounded-xl text-sm font-bold text-brand-dark focus:outline-none focus:border-brand" />
+                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-surface-muted">%</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-brand-soft/60 border border-surface-border rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs text-brand-dark">
+              <span class="font-bold">ปริมาณสุทธิที่ใช้ได้จริงต่อแพ็ก:</span>
+              <span id="form-usable-qty" class="font-mono font-extrabold text-brand ml-1">0 g</span>
+            </div>
+            <div class="text-right">
+              <span class="text-xs text-surface-muted font-semibold mr-2">ต้นทุนสุทธิต่อหน่วยสูตร (ส่งเข้า BOM):</span>
+              <span id="form-calculated-unit-cost" class="text-lg font-extrabold text-brand-dark font-mono">฿0.000</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stock Levels & Reorder Point -->
+        <div class="bg-white border border-surface-border rounded-2xl p-5 shadow-card space-y-4">
+          <h3 class="text-sm font-extrabold text-brand-dark border-b border-surface-border pb-2">3. การควบคุมสต็อกและจุดสั่งซื้อ (Stock Control)</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-surface-muted mb-1">ยอดคงเหลือปัจจุบัน (หน่วยสูตร)</label>
+              <input id="form-stock-qty" type="number" step="any" min="0"
+                class="w-full px-3.5 py-2 bg-surface-bg border border-surface-border rounded-xl text-sm font-extrabold text-brand-dark focus:outline-none focus:border-brand" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-surface-muted mb-1">จุดแจ้งเตือนสั่งซื้อขั้นต่ำ (Min Stock)</label>
+              <input id="form-min-stock" type="number" step="any" min="0"
+                class="w-full px-3.5 py-2 bg-surface-bg border border-surface-border rounded-xl text-sm font-bold text-brand-dark focus:outline-none focus:border-brand" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-surface-muted mb-1">จุดจัดเก็บในครัว</label>
+              <input id="form-storage-loc" type="text" placeholder="เช่น ตู้แช่เย็น A1, ชั้นวัตถุดิบแห้ง..."
+                class="w-full px-3.5 py-2 bg-surface-bg border border-surface-border rounded-xl text-sm text-brand-dark focus:outline-none focus:border-brand" />
+            </div>
+          </div>
+
+          <!-- Auto-Deduct Stock on POS Sale Setting -->
+          <div class="pt-2">
+            <label class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-brand-soft/60 border border-surface-border cursor-pointer hover:bg-brand-soft transition">
+              <div>
+                <div class="text-xs sm:text-sm font-extrabold text-brand-dark">⚡ ตัดสต็อกอัตโนมัติตอนขาย (Auto-deduct on POS Sale)</div>
+                <div class="text-[11px] text-surface-muted mt-0.5">เมื่อปิดบิลขายเมนูที่ใช้สูตร BOM ระบบจะหักปริมาณวัตถุดิบนี้จากคลังทันที (หากปิดไว้ จะใช้แบบตรวจนับมือแทน)</div>
+              </div>
+              <input id="form-auto-deduct" type="checkbox" checked
+                class="w-5 h-5 rounded accent-brand cursor-pointer shrink-0" />
+            </label>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="bg-white border-t border-surface-border px-6 py-3.5 flex items-center justify-end gap-2.5 shrink-0">
+        <button onclick="closeIngredientModal()" class="px-4 py-2 rounded-xl bg-surface-warm hover:bg-brand-soft text-brand-dark text-xs sm:text-sm font-bold border border-surface-border transition">
+          ยกเลิก
+        </button>
+        <button onclick="saveIngredientForm()" class="px-5 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs sm:text-sm font-extrabold shadow-sm transition">
+          ✓ บันทึกข้อมูลวัตถุดิบ
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 2: STOCK MOVEMENT (รับเข้าคลัง / เบิกใช้ / ปรับยอดสูญเสีย)
+  ====================================================================== -->
+  <div id="stock-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-5">
+    <div class="bg-surface-bg border border-surface-border rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden">
+      <div class="bg-brand-dark text-white px-6 py-4 flex items-center justify-between">
+        <div>
+          <div class="text-[11px] font-bold text-emerald-300 uppercase">Stock Movement</div>
+          <h3 class="text-base font-extrabold">บันทึกความเคลื่อนไหวสต็อกวัตถุดิบ</h3>
+        </div>
+        <button onclick="closeStockMovementModal()" class="p-1.5 rounded-xl hover:bg-white/15 transition">✕</button>
+      </div>
+
+      <div class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-surface-muted mb-1">เลือกรายการวัตถุดิบ</label>
+          <select id="move-ing-select" onchange="updateStockMovePreview()"
+            class="w-full px-3.5 py-2.5 bg-white border border-surface-border rounded-xl text-sm font-bold text-brand-dark focus:outline-none focus:border-brand">
+          </select>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 bg-surface-warm p-1 rounded-2xl border border-surface-border">
+          <button type="button" onclick="setMoveType('IN')" id="btn-move-IN"
+            class="py-2 rounded-xl text-xs font-extrabold transition bg-brand text-white shadow-2xs">
+            + รับเข้าคลัง
+          </button>
+          <button type="button" onclick="setMoveType('OUT')" id="btn-move-OUT"
+            class="py-2 rounded-xl text-xs font-extrabold transition text-brand-dark hover:bg-white/70">
+            − เบิกใช้/ตัดสต็อก
+          </button>
+          <button type="button" onclick="setMoveType('WASTE')" id="btn-move-WASTE"
+            class="py-2 rounded-xl text-xs font-extrabold transition text-brand-dark hover:bg-white/70">
+            🗑️ ของเสีย (Waste)
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-surface-muted mb-1">จำนวนที่ทำรายการ</label>
+            <input id="move-qty-input" type="number" step="any" min="0" value="1000" oninput="updateStockMovePreview()"
+              class="w-full px-3.5 py-2 bg-white border border-surface-border rounded-xl text-sm font-extrabold text-brand-dark focus:outline-none focus:border-brand" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-surface-muted mb-1">หมายเหตุ / เลขที่บิลซื้อ</label>
+            <input id="move-note-input" type="text" placeholder="เช่น รับของจากแม็คโครรอบเช้า"
+              class="w-full px-3.5 py-2 bg-white border border-surface-border rounded-xl text-xs text-brand-dark focus:outline-none focus:border-brand" />
+          </div>
+        </div>
+
+        <div id="move-preview-box" class="bg-white border border-surface-border rounded-2xl p-3.5 text-xs flex items-center justify-between">
+          <!-- Rendered by JS -->
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button onclick="closeStockMovementModal()" class="px-4 py-2 rounded-xl bg-surface-warm text-brand-dark text-xs font-bold border border-surface-border">ยกเลิก</button>
+          <button onclick="submitStockMovement()" class="px-5 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-extrabold shadow-sm">
+            ยืนยันบันทึกสต็อก
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 3: USED IN RECIPES (ดูว่าวัตถุดิบนี้ถูกใช้ในสูตรเมนูไหนบ้าง)
+  ====================================================================== -->
+  <div id="bom-usage-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-5">
+    <div class="bg-surface-bg border border-surface-border rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden">
+      <div class="bg-white border-b border-surface-border px-6 py-4 flex items-center justify-between">
+        <div>
+          <span class="text-[11px] font-bold text-brand uppercase">BOM Impact Analysis</span>
+          <h3 id="usage-modal-title" class="text-base font-extrabold text-brand-dark">รายการเมนูที่ใช้วัตถุดิบนี้</h3>
+        </div>
+        <button onclick="closeBomUsageModal()" class="p-1.5 rounded-xl text-surface-muted hover:bg-surface-warm">✕</button>
+      </div>
+      <div id="usage-modal-body" class="p-5 space-y-2.5 max-h-[65vh] overflow-y-auto">
+        <!-- Rendered by JS -->
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SEASON_META = {
+      YEAR_ROUND: { id: 'YEAR_ROUND', label: 'ทั้งปี', icon: '🌿', cls: 'bg-brand-soft text-brand-dark border-surface-border' },
+      SUMMER: { id: 'SUMMER', label: 'ร้อน', icon: '☀️', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+      RAINY: { id: 'RAINY', label: 'ฝน', icon: '🌧️', cls: 'bg-teal-50 text-teal-800 border-teal-200' },
+      WINTER: { id: 'WINTER', label: 'หนาว', icon: '❄️', cls: 'bg-sky-50 text-sky-800 border-sky-200' }
+    };
+
+    // Master Ingredients aligned with Daily Well Master Model v15 (DR-25, SL-01, PK-03, Seasonal Ice Creams)
+    let ingredientsData = [
+      {
+        id: 'cat-chicken-sousvide',
+        code: 'ING-001',
+        name: 'อกไก่ซูวีหั่นเต๋า',
+        image: 'https://images.unsplash.com/photo-1604503468506-a8da13d82791?auto=format&fit=crop&w=200&q=80',
+        autoDeductOnSale: true,
+        category: 'โปรตีนและเนื้อสัตว์',
+        seasons: ['YEAR_ROUND'],
+        supplier: 'แม็คโคร (Makro)',
+        packPrice: 180.00,
+        packSize: 1000,
+        unit: 'g',
+        yieldPct: 100,
+        unitCost: 0.18,
+        stockQty: 4200,
+        minStock: 1500,
+        storageLoc: 'ตู้แช่เย็น A1',
+        usedInMenus: [
+          { code: 'SL-01', name: 'สลัดอกไก่ซูวีอะโวคาโด', qtyPerServe: 150 },
+          { code: 'SL-04', name: 'สลัดอกไก่พริกไทยดำ', qtyPerServe: 150 }
+        ]
+      },
+      {
+        id: 'cat-avocado',
+        code: 'ING-002',
+        name: 'อะโวคาโดสดคัดพิเศษ',
+        image: 'https://images.unsplash.com/photo-1523049673857-eb18f1d7b578?auto=format&fit=crop&w=200&q=80',
+        autoDeductOnSale: true,
+        category: 'ผักและผลไม้สด',
+        seasons: ['YEAR_ROUND'],
+        supplier: 'เกษตรกรท้องถิ่น / ตลาดสด',
+        packPrice: 180.00,
+        packSize: 1000,
+        unit: 'g',
+        yieldPct: 75, // หักเมล็ดและเปลือก 25% -> 180 / 750 = 0.24 บ./g
+        unitCost: 0.24,
+        stockQty: 950,
+        minStock: 1200, // Low stock!
+        storageLoc: 'ชั้นบ่มผลไม้ B2',
+        usedInMenus: [
+          { code: 'SL-01', name: 'สลัดอกไก่ซูวีอะโวคาโด', qtyPerServe: 60 }
+        ]
+      },
+      {
+        id: 'cat-mixed-greens',
+        code: 'ING-003',
+        name: 'ผักสลัดออร์แกนิกผสม (กรีนโอ๊ค/เรดโอ๊ค/คอส)',
+        image: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=200&q=80',
+        autoDeductOnSale: true,
+        category: 'ผักและผลไม้สด',
+        seasons: ['YEAR_ROUND'],
+        supplier: 'เกษตรกรท้องถิ่น / ตลาดสด',
+        packPrice: 126.00,
+        packSize: 1000,
+        unit: 'g',
+        yieldPct: 90,
+        unitCost: 0.14,
+        stockQty: 3600,
+        minStock: 1500,
+        storageLoc: 'ตู้แช่ผัก A2',
+        usedInMenus: [
+          { code: 'SL-01', name: 'สลัดอกไก่ซูวีอะโวคาโด', qtyPerServe: 90 },
+          { code: 'SL-02', name: 'สลัดเต้าหู้ย่างงาคั่ว (เจ)', qtyPerServe: 110 }
+        ]
+      },
+      {
+        id: 'cat-seafood-dip',
+        code: 'ING-004',
+        name: 'เบสน้ำจิ้มซีฟู้ดมะนาวสด (DR-25 Base)',
+        image: 'https://images.unsplash.com/photo-1596040033229-a9821ebd058d?auto=format&fit=crop&w=200&q=80',
+        autoDeductOnSale: true,
+        category: 'ซอส เบส และเครื่องปรุง',
+        seasons: ['YEAR_ROUND'],
+        supplier: 'ผลิตเองในครัว (In-house)',
+        packPrice: 188.00,
+        packSize: 1000,
+        unit: 'ml',
+        yieldPct: 100,
+        unitCost: 0.188,
+        stockQty: 5400,
+        minStock: 2000,
+        storageLoc: 'ตู้แช่ซอส C1',
+        usedInMenus: [
+          { code: 'DR-25', name: 'น้ำจิ้มซีฟู้ดพริกป่นคั่ว (6g)', qtyPerServe: 150 }
+        ]
+      },
+      {
+        id: 'cat-roasted-chili',
+        code: 'ING-005',
+        name: 'พริกป่นคั่วหอม (สูตรปรับปรุง DR-25)',
+        image: 'https://images.unsplash.com/photo-1588166524941-3bf61a9c41db?auto=format&fit=crop&w=200&q=80',
+        autoDeductOnSale: false,
+        category: 'ซอส เบส และเครื่องปรุง',
+        seasons: ['YEAR_ROUND'],
+        supplier: 'เกษตรกรท้องถิ่น / ตลาดสด',
+        packPrice: 150.00,
+        packSize: 1000,
+        unit: 'g',
+        yieldPct: 100,
+        unitCost: 0.15,
+        stockQty: 680,
+        minStock: 300,
+        storageLoc: 'ชั้นวัตถุดิบแห้ง D1',
+        usedInMenus: [
+          { code: 'DR-25', name: 'น้ำจิ้มซีฟู้ดพริกป่นคั่ว (6g)', qtyPerServe: 6 }
+        ]
+      },
+      {
+        id: 'cat-pint-set-20d',
+        code: 'ING-006',
+        name: 'ชุดวัตถุดิบปิ่นโต 20 วัน (สลัด M + โปรตีนหลัก)',
+        image: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=200&q=80',
+        autoDeductOnSale: true,
+        category: 'ชุดวัตถุดิบปิ่นโต',
+        seasons: ['YEAR_ROUND'],
+        supplier: 'แม็คโคร (Makro)',
+        packPrice: 944.52,
+        packSize: 1,
+        unit: 'แพ็ก',
+        yieldPct: 100,
+        unitCost: 944.52,
+        stockQty: 14,
+        minStock: 5,
+        storageLoc: 'จุดจัดเตรียมปิ่นโต',
+        usedInMenus: [
+          { code: 'PK-03', name: 'โปรโมชั่นผูกปิ่นโต (เหมาจ่ายรายเดือน จ.–ศ.)', qtyPerServe: 1 }
+        ]
+      },
+      {
+        id: 'cat-mango-namdokmai',
+        code: 'ING-007',
+        name: 'มะม่วงน้ำดอกไม้สุกคัดเกรด',
+        image: 'https://images.unsplash.com/photo-1553279768-865429fa0078?auto=format&fit=crop&w=200&q=80',
+        autoDeductOnSale: true,
+        category: 'ผักและผลไม้สด',
+        seasons: ['SUMMER'],
+        supplier: 'เกษตรกรท้องถิ่น / ตลาดสด',
+        packPrice: 105.00,
+        packSize: 1000,
+        unit: 'g',
+        yieldPct: 70, // 105 / 700 = 0.15 บ./g
+        unitCost: 0.15,
+        stockQty: 2500,
+        minStock: 1000,
+        storageLoc: 'ตู้แช่ผลไม้ B1',
+        usedInMenus: [
+          { code: 'SM-04', name: 'ไอศกรีมซอร์เบต์มะม่วงน้ำดอกไม้', qtyPerServe: 120 }
+        ]
+      },
+      {
+        id: 'cat-mangosteen',
+        code: 'ING-008',
+        name: 'เนื้อมังคุดคัดสดตามฤดูกาล',
+        image: 'https://images.unsplash.com/photo-1615485290382-441e4d049cb5?auto=format&fit=crop&w=200&q=80',
+        autoDeductOnSale: true,
+        category: 'ผักและผลไม้สด',
+        seasons: ['RAINY'],
+        supplier: 'เกษตรกรท้องถิ่น / ตลาดสด',
+        packPrice: 170.00,
+        packSize: 1000,
+        unit: 'g',
+        yieldPct: 100,
+        unitCost: 0.17,
+        stockQty: 420,
+        minStock: 800, // Low stock!
+        storageLoc: 'ตู้แช่ผลไม้ B1',
+        usedInMenus: [
+          { code: 'RN-02', name: 'ไอศกรีมกรีกโยเกิร์ตมังคุดสด', qtyPerServe: 110 }
+        ]
+      },
+      {
+        id: 'cat-greek-yogurt',
+        code: 'ING-009',
+        name: 'กรีกโยเกิร์ตโฮมเมดไขมันต่ำ',
+        image: 'https://images.unsplash.com/photo-1488477181946-6428a0291777?auto=format&fit=crop&w=200&q=80',
+        autoDeductOnSale: false,
+        category: 'ผลิตภัณฑ์นมและโยเกิร์ต',
+        seasons: ['YEAR_ROUND'],
+        supplier: 'ผลิตเองในครัว (In-house)',
+        packPrice: 160.00,
+        packSize: 1000,
+        unit: 'g',
+        yieldPct: 100,
+        unitCost: 0.16,
+        stockQty: 3100,
+        minStock: 1000,
+        storageLoc: 'ตู้แช่เย็น A1',
+        usedInMenus: [
+          { code: 'RN-02', name: 'ไอศกรีมกรีกโยเกิร์ตมังคุดสด', qtyPerServe: 80 }
+        ]
+      },
+      {
+        id: 'cat-strawberry-roy',
+        code: 'ING-010',
+        name: 'สตรอว์เบอร์รีสดโครงการหลวง',
+        image: 'https://images.unsplash.com/photo-1464965911861-746a04b4bca6?auto=format&fit=crop&w=200&q=80',
+        autoDeductOnSale: true,
+        category: 'ผักและผลไม้สด',
+        seasons: ['WINTER'],
+        supplier: 'โครงการหลวง',
+        packPrice: 218.50,
+        packSize: 1000,
+        unit: 'g',
+        yieldPct: 95, // 218.50 / 950 = 0.23 บ./g
+        unitCost: 0.23,
+        stockQty: 0, // Out of stock!
+        minStock: 1000,
+        storageLoc: 'ตู้แช่ผลไม้ B1',
+        usedInMenus: [
+          { code: 'WN-01', name: 'ไอศกรีมนมสดสตรอว์เบอร์รีโครงการหลวง', qtyPerServe: 100 }
+        ]
+      }
+    ];
+
+    let stockStatusFilter = 'ALL'; // 'ALL' | 'NORMAL' | 'LOW' | 'OUT'
+    let editingIngId = null;
+    let formSelectedSeasons = ['YEAR_ROUND'];
+    let currentMoveType = 'IN';
+
+    function showToast(msg) {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'bg-brand-dark text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-lg border border-white/15 flex items-center gap-2 transition-opacity duration-300';
+      el.innerHTML = `<span class="text-emerald-300">✓</span><span>${msg}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 2600);
+    }
+
+    function fmtCurrency(val, decimals = 2) {
+      return '฿' + Number(val || 0).toLocaleString('th-TH', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    }
+
+    function getStockState(item) {
+      if (item.stockQty <= 0) return 'OUT';
+      if (item.stockQty <= item.minStock) return 'LOW';
+      return 'NORMAL';
+    }
+
+    function setStockStatusFilter(status) {
+      stockStatusFilter = status;
+      document.querySelectorAll('#stock-status-pills button').forEach(btn => {
+        const isSelected = btn.dataset.status === status;
+        if (isSelected) {
+          btn.className = 'px-3 py-1 rounded-full text-xs font-extrabold border transition bg-brand text-white border-brand shadow-2xs';
+        } else {
+          btn.className = 'px-3 py-1 rounded-full text-xs font-bold border transition bg-surface-bg text-brand-dark border-surface-border hover:bg-brand-soft';
+        }
+      });
+      renderIngredientsTable();
+    }
+
+    function renderKpiCards() {
+      const totalItems = ingredientsData.length;
+      const availableItems = ingredientsData.filter(i => i.stockQty > 0).length;
+      const totalInventoryValue = ingredientsData.reduce((sum, item) => sum + (item.stockQty * item.unitCost), 0);
+      const lowStockCount = ingredientsData.filter(i => getStockState(i) === 'LOW').length;
+      const outStockCount = ingredientsData.filter(i => getStockState(i) === 'OUT').length;
+
+      const headerBanner = document.getElementById('page-header-banner');
+      if (headerBanner) {
+        headerBanner.innerHTML = `
+          <div class="flex items-center gap-3.5">
+            <div class="w-12 h-12 rounded-2xl bg-brand-soft border border-surface-border flex items-center justify-center text-2xl shrink-0">
+              🥬
+            </div>
+            <div>
+              <div class="text-xs font-bold text-brand">การจัดการข้อมูล</div>
+              <h1 class="text-lg sm:text-xl font-extrabold text-brand-dark leading-tight">จัดการวัตถุดิบ ราคาทุนสุทธิ และคลังสินค้า</h1>
+              <p class="text-xs text-surface-muted mt-0.5">ค้นหา จัดหมวดหมู่ คำนวณ % Yield และดูแลสต็อกวัตถุดิบของร้าน</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3 sm:gap-4 self-start lg:self-center">
+            <div class="flex items-center gap-4 px-2">
+              <div class="text-center">
+                <div class="text-[11px] font-bold text-surface-muted">ทั้งหมด</div>
+                <div class="text-base sm:text-lg font-extrabold text-brand-dark">${totalItems}</div>
+              </div>
+              <div class="h-7 w-px bg-surface-border"></div>
+              <div class="text-center">
+                <div class="text-[11px] font-bold text-surface-muted">พร้อมใช้</div>
+                <div class="text-base sm:text-lg font-extrabold text-brand">${availableItems}</div>
+              </div>
+            </div>
+
+            <button onclick="openStockMovementModal()"
+              class="px-4 py-2.5 rounded-xl bg-white hover:bg-brand-soft text-brand-dark border border-surface-border text-xs sm:text-sm font-bold shadow-2xs transition flex items-center gap-1.5">
+              <span>📦</span>
+              <span>รับเข้า / ปรับสต็อก</span>
+            </button>
+
+            <button onclick="openIngredientModal(null)"
+              class="px-4 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs sm:text-sm font-bold shadow-xs transition flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4"/></svg>
+              <span>เพิ่มวัตถุดิบ</span>
+            </button>
+          </div>
+        `;
+      }
+
+      document.getElementById('kpi-summary-grid').innerHTML = `
+        <div class="bg-white border border-surface-border rounded-2xl p-4 shadow-card">
+          <div class="text-xs font-bold text-surface-muted">รายการวัตถุดิบทั้งหมด</div>
+          <div class="flex items-baseline justify-between mt-1.5">
+            <span class="text-2xl font-extrabold text-brand-dark">${totalItems} <span class="text-xs font-semibold text-surface-muted">รายการ</span></span>
+            <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-brand-soft text-brand-dark">คลังกลาง</span>
+          </div>
+        </div>
+
+        <div class="bg-white border border-surface-border rounded-2xl p-4 shadow-card">
+          <div class="text-xs font-bold text-surface-muted">มูลค่าวัตถุดิบคงคลังรวม</div>
+          <div class="flex items-baseline justify-between mt-1.5">
+            <span class="text-2xl font-extrabold text-brand">${fmtCurrency(totalInventoryValue)}</span>
+            <span class="text-[11px] font-semibold text-surface-muted">ตามราคาทุนสุทธิ</span>
+          </div>
+        </div>
+
+        <div onclick="setStockStatusFilter('LOW')" class="cursor-pointer bg-white hover:bg-amber-50/40 border border-surface-border rounded-2xl p-4 shadow-card transition">
+          <div class="text-xs font-bold text-amber-800">วัตถุดิบใกล้หมด (Low Stock)</div>
+          <div class="flex items-baseline justify-between mt-1.5">
+            <span class="text-2xl font-extrabold text-amber-700">${lowStockCount} <span class="text-xs font-semibold">รายการ</span></span>
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">ต้องสั่งซื้อเพิ่ม</span>
+          </div>
+        </div>
+
+        <div onclick="setStockStatusFilter('OUT')" class="cursor-pointer bg-white hover:bg-red-50/40 border border-surface-border rounded-2xl p-4 shadow-card transition">
+          <div class="text-xs font-bold text-red-700">สินค้าหมดสต็อก (Out of Stock)</div>
+          <div class="flex items-baseline justify-between mt-1.5">
+            <span class="text-2xl font-extrabold text-red-600">${outStockCount} <span class="text-xs font-semibold">รายการ</span></span>
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-800">คลิกเพื่อกรอง</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderIngredientsTable() {
+      const search = (document.getElementById('filter-search').value || '').trim().toLowerCase();
+      const catFilter = document.getElementById('filter-category').value;
+      const seasonFilter = document.getElementById('filter-season').value;
+      const supplierFilter = document.getElementById('filter-supplier').value;
+
+      const filtered = ingredientsData.filter(item => {
+        if (catFilter !== 'ALL' && item.category !== catFilter) return false;
+        if (seasonFilter !== 'ALL' && !item.seasons.includes(seasonFilter)) return false;
+        if (supplierFilter !== 'ALL' && item.supplier !== supplierFilter) return false;
+        if (stockStatusFilter !== 'ALL' && getStockState(item) !== stockStatusFilter) return false;
+        if (search) {
+          const matchCode = item.code.toLowerCase().includes(search);
+          const matchName = item.name.toLowerCase().includes(search);
+          const matchSup = item.supplier.toLowerCase().includes(search);
+          if (!matchCode && !matchName && !matchSup) return false;
+        }
+        return true;
+      });
+
+      const tbody = document.getElementById('ingredients-tbody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" class="py-12 text-center text-surface-muted">
+              <div class="text-3xl mb-2">🥬</div>
+              <div class="text-sm font-extrabold text-brand-dark">ไม่พบรายการวัตถุดิบที่ตรงกับเงื่อนไข</div>
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(item => {
+        const state = getStockState(item);
+        const stockBadge = state === 'OUT'
+          ? `<span class="inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-red-100 text-red-800 border border-red-200">หมดสต็อก</span>`
+          : state === 'LOW'
+            ? `<span class="inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200">ใกล้หมด (ขั้นต่ำ ${item.minStock.toLocaleString()})</span>`
+            : `<span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-brand-soft text-brand-dark border border-surface-border">ปกติ (${item.storageLoc})</span>`;
+
+        const seasonsHtml = item.seasons.map(s => {
+          const meta = SEASON_META[s] || SEASON_META.YEAR_ROUND;
+          return `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${meta.cls}">${meta.icon} ${meta.label}</span>`;
+        }).join('');
+
+        const fallbackThumb = `https://placehold.co/96x96/E8F3EC/1B4332?text=${encodeURIComponent(item.code)}`;
+        const autoDeductBadge = item.autoDeductOnSale !== false
+          ? `<button onclick="event.stopPropagation(); toggleIngredientAutoDeduct('${item.id}')" title="คลิกเพื่อสลับการตัดสต็อกอัตโนมัติ"
+              class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition">
+              <span>⚡ ตัดสต็อกอัตโนมัติ</span>
+            </button>`
+          : `<button onclick="event.stopPropagation(); toggleIngredientAutoDeduct('${item.id}')" title="คลิกเพื่อเปิดการตัดสต็อกอัตโนมัติ"
+              class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 border border-stone-200 hover:bg-stone-200 transition">
+              <span>✋ ตัดสต็อกด้วยมือ</span>
+            </button>`;
+
+        return `
+          <tr onclick="openIngredientModal('${item.id}')" title="คลิกที่แถวเพื่อแก้ไขวัตถุดิบ" class="hover:bg-surface-warm/75 transition cursor-pointer group">
+            <td class="py-3.5 px-4">
+              <div class="flex items-center gap-3">
+                <img src="${item.image || fallbackThumb}"
+                  onerror="this.onerror=null; this.src='${fallbackThumb}';"
+                  alt="${item.name}"
+                  class="w-11 h-11 rounded-xl object-cover border border-surface-border bg-surface-warm shrink-0" />
+                <div class="min-w-0">
+                  <div class="text-[11px] font-mono font-bold text-surface-muted">${item.code}</div>
+                  <div class="font-extrabold text-brand-dark group-hover:text-brand transition leading-snug">${item.name}</div>
+                </div>
+              </div>
+            </td>
+
+            <td class="py-3.5 px-3">
+              <div class="text-xs font-semibold text-brand-dark">${item.category}</div>
+              <div class="flex flex-wrap gap-1 mt-1">${seasonsHtml}</div>
+            </td>
+
+            <td class="py-3.5 px-3">
+              <div class="text-xs font-medium text-surface-muted">${item.supplier}</div>
+            </td>
+
+            <td class="py-3.5 px-3 text-right whitespace-nowrap">
+              <div class="text-xs font-bold text-brand-dark">${fmtCurrency(item.packPrice)}</div>
+              <div class="text-[11px] text-surface-muted">ต่อ ${item.packSize.toLocaleString()} ${item.unit} (Yield ${item.yieldPct}%)</div>
+            </td>
+
+            <td class="py-3.5 px-3 text-right whitespace-nowrap">
+              <div class="text-sm font-extrabold font-mono text-brand">${fmtCurrency(item.unitCost, 3)}</div>
+              <div class="text-[10px] text-surface-muted">ต่อ 1 ${item.unit}</div>
+            </td>
+
+            <td class="py-3.5 px-3 text-right whitespace-nowrap">
+              <div class="text-sm font-extrabold ${state === 'OUT' ? 'text-red-600' : state === 'LOW' ? 'text-amber-700' : 'text-brand-dark'}">
+                ${item.stockQty.toLocaleString()} <span class="text-xs font-semibold">${item.unit}</span>
+              </div>
+              <div class="mt-0.5 flex flex-col items-end gap-1">
+                ${stockBadge}
+                ${autoDeductBadge}
+              </div>
+            </td>
+
+            <td class="py-3.5 px-3 text-center whitespace-nowrap">
+              <button onclick="event.stopPropagation(); openBomUsageModal('${item.id}')"
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-surface-warm hover:bg-brand-soft text-brand-dark border border-surface-border transition">
+                <span>📋</span>
+                <span>${(item.usedInMenus || []).length} สูตร</span>
+              </button>
+            </td>
+
+            <td class="py-3.5 px-4 text-center whitespace-nowrap">
+              <div class="inline-flex items-center justify-center gap-1.5">
+                <button onclick="event.stopPropagation(); openStockMovementModal('${item.id}')" title="รับเข้า / เบิกใช้สต็อก"
+                  class="px-3 py-1.5 rounded-xl bg-brand-soft/80 hover:bg-brand text-brand-dark hover:text-white border border-surface-border text-xs font-bold transition">
+                  ± สต็อก
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // -----------------------------------------------------------------------
+    // ADD / EDIT INGREDIENT MODAL & YIELD CALCULATOR
+    // -----------------------------------------------------------------------
+    function updateFormImagePreview(url) {
+      const preview = document.getElementById('form-ing-image-preview');
+      if (!preview) return;
+      const code = (document.getElementById('form-ing-code')?.value || 'ING').trim();
+      const fallback = `https://placehold.co/96x96/E8F3EC/1B4332?text=${encodeURIComponent(code)}`;
+      preview.onerror = function () {
+        this.onerror = null;
+        this.src = fallback;
+      };
+      preview.src = (url && url.trim()) ? url.trim() : fallback;
+    }
+
+    function toggleIngredientAutoDeduct(ingId) {
+      const item = ingredientsData.find(i => i.id === ingId);
+      if (!item) return;
+      item.autoDeductOnSale = item.autoDeductOnSale === false ? true : false;
+      renderIngredientsTable();
+      showToast(
+        item.autoDeductOnSale
+          ? `เปิดตัดสต็อกอัตโนมัติตอนขายสำหรับ "${item.name}" แล้ว`
+          : `ปิดตัดสต็อกอัตโนมัติตอนขายสำหรับ "${item.name}" (เปลี่ยนเป็นตัดด้วยมือ)`
+      );
+    }
+
+    function openIngredientModal(ingId) {
+      editingIngId = ingId;
+      const modal = document.getElementById('ingredient-modal');
+
+      if (ingId) {
+        const item = ingredientsData.find(i => i.id === ingId);
+        if (!item) return;
+        document.getElementById('ing-modal-title').textContent = `แก้ไขวัตถุดิบ: ${item.name}`;
+        document.getElementById('form-ing-code').value = item.code;
+        document.getElementById('form-ing-name').value = item.name;
+        document.getElementById('form-ing-image').value = item.image || '';
+        document.getElementById('form-ing-category').value = item.category;
+        document.getElementById('form-ing-supplier').value = item.supplier;
+        document.getElementById('form-pack-price').value = item.packPrice;
+        document.getElementById('form-pack-size').value = item.packSize;
+        document.getElementById('form-recipe-unit').value = item.unit;
+        document.getElementById('form-yield-pct').value = item.yieldPct;
+        document.getElementById('form-stock-qty').value = item.stockQty;
+        document.getElementById('form-min-stock').value = item.minStock;
+        document.getElementById('form-storage-loc').value = item.storageLoc;
+        document.getElementById('form-auto-deduct').checked = item.autoDeductOnSale !== false;
+        formSelectedSeasons = [...item.seasons];
+        updateFormImagePreview(item.image || '');
+      } else {
+        const nextNum = String(ingredientsData.length + 1).padStart(3, '0');
+        document.getElementById('ing-modal-title').textContent = 'เพิ่มวัตถุดิบใหม่เข้าคลังกลาง';
+        document.getElementById('form-ing-code').value = `ING-${nextNum}`;
+        document.getElementById('form-ing-name').value = '';
+        document.getElementById('form-ing-image').value = '';
+        document.getElementById('form-ing-category').value = 'ผักและผลไม้สด';
+        document.getElementById('form-ing-supplier').value = 'แม็คโคร (Makro)';
+        document.getElementById('form-pack-price').value = 100;
+        document.getElementById('form-pack-size').value = 1000;
+        document.getElementById('form-recipe-unit').value = 'g';
+        document.getElementById('form-yield-pct').value = 100;
+        document.getElementById('form-stock-qty').value = 1000;
+        document.getElementById('form-min-stock').value = 500;
+        document.getElementById('form-storage-loc').value = 'ตู้แช่เย็น A1';
+        document.getElementById('form-auto-deduct').checked = true;
+        formSelectedSeasons = ['YEAR_ROUND'];
+        updateFormImagePreview('');
+      }
+
+      renderFormSeasonCheckboxes();
+      recalcFormUnitCost();
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeIngredientModal() {
+      const modal = document.getElementById('ingredient-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function renderFormSeasonCheckboxes() {
+      const container = document.getElementById('form-ing-seasons');
+      container.innerHTML = Object.keys(SEASON_META).map(key => {
+        const meta = SEASON_META[key];
+        const checked = formSelectedSeasons.includes(key) ? 'checked' : '';
+        return `
+          <label class="flex items-center gap-2 px-3 py-2 rounded-xl bg-surface-bg border border-surface-border cursor-pointer hover:bg-brand-soft/60 text-xs font-bold text-brand-dark">
+            <input type="checkbox" ${checked} onchange="toggleFormSeason('${key}', this.checked)" class="w-4 h-4 rounded accent-brand" />
+            <span>${meta.icon} ${meta.label}</span>
+          </label>
+        `;
+      }).join('');
+    }
+
+    function toggleFormSeason(key, checked) {
+      if (checked) {
+        if (!formSelectedSeasons.includes(key)) formSelectedSeasons.push(key);
+      } else {
+        formSelectedSeasons = formSelectedSeasons.filter(s => s !== key);
+        if (formSelectedSeasons.length === 0) {
+          formSelectedSeasons = ['YEAR_ROUND'];
+          renderFormSeasonCheckboxes();
+        }
+      }
+    }
+
+    function recalcFormUnitCost() {
+      const packPrice = parseFloat(document.getElementById('form-pack-price').value) || 0;
+      const packSize = parseFloat(document.getElementById('form-pack-size').value) || 1;
+      const yieldPct = Math.min(Math.max(parseFloat(document.getElementById('form-yield-pct').value) || 100, 1), 100);
+      const unit = document.getElementById('form-recipe-unit').value;
+
+      const usableQty = packSize * (yieldPct / 100);
+      const netUnitCost = usableQty > 0 ? packPrice / usableQty : 0;
+
+      document.getElementById('form-usable-qty').textContent = `${usableQty.toLocaleString('th-TH', { maximumFractionDigits: 2 })} ${unit}`;
+      document.getElementById('form-calculated-unit-cost').textContent = fmtCurrency(netUnitCost, 3);
+      return netUnitCost;
+    }
+
+    function saveIngredientForm() {
+      const name = document.getElementById('form-ing-name').value.trim();
+      if (!name) {
+        showToast('กรุณากรอกชื่อวัตถุดิบ');
+        return;
+      }
+
+      const netUnitCost = recalcFormUnitCost();
+      const payload = {
+        code: document.getElementById('form-ing-code').value.trim(),
+        name,
+        image: document.getElementById('form-ing-image').value.trim(),
+        autoDeductOnSale: document.getElementById('form-auto-deduct').checked,
+        category: document.getElementById('form-ing-category').value,
+        seasons: [...formSelectedSeasons],
+        supplier: document.getElementById('form-ing-supplier').value,
+        packPrice: parseFloat(document.getElementById('form-pack-price').value) || 0,
+        packSize: parseFloat(document.getElementById('form-pack-size').value) || 1,
+        unit: document.getElementById('form-recipe-unit').value,
+        yieldPct: parseFloat(document.getElementById('form-yield-pct').value) || 100,
+        unitCost: Number(netUnitCost.toFixed(4)),
+        stockQty: parseFloat(document.getElementById('form-stock-qty').value) || 0,
+        minStock: parseFloat(document.getElementById('form-min-stock').value) || 0,
+        storageLoc: document.getElementById('form-storage-loc').value.trim() || 'คลังกลาง'
+      };
+
+      if (editingIngId) {
+        const idx = ingredientsData.findIndex(i => i.id === editingIngId);
+        if (idx !== -1) {
+          ingredientsData[idx] = { ...ingredientsData[idx], ...payload };
+          showToast(`อัปเดต "${name}" (ต้นทุน ${fmtCurrency(payload.unitCost, 3)}/${payload.unit}) และซิงก์เข้าสูตร BOM แล้ว`);
+        }
+      } else {
+        ingredientsData.unshift({
+          id: 'cat-' + Date.now(),
+          ...payload,
+          usedInMenus: []
+        });
+        showToast(`เพิ่มวัตถุดิบใหม่ "${name}" เรียบร้อยแล้ว`);
+      }
+
+      closeIngredientModal();
+      renderKpiCards();
+      renderIngredientsTable();
+    }
+
+    // -----------------------------------------------------------------------
+    // STOCK MOVEMENT MODAL
+    // -----------------------------------------------------------------------
+    function openStockMovementModal(preselectId) {
+      const select = document.getElementById('move-ing-select');
+      select.innerHTML = ingredientsData.map(i =>
+        `<option value="${i.id}" ${i.id === preselectId ? 'selected' : ''}>[${i.code}] ${i.name} (คงเหลือ ${i.stockQty.toLocaleString()} ${i.unit})</option>`
+      ).join('');
+      setMoveType('IN');
+      updateStockMovePreview();
+      const modal = document.getElementById('stock-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeStockMovementModal() {
+      const modal = document.getElementById('stock-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function setMoveType(type) {
+      currentMoveType = type;
+      ['IN', 'OUT', 'WASTE'].forEach(t => {
+        const btn = document.getElementById(`btn-move-${t}`);
+        btn.className = t === type
+          ? 'py-2 rounded-xl text-xs font-extrabold transition bg-brand text-white shadow-2xs'
+          : 'py-2 rounded-xl text-xs font-extrabold transition text-brand-dark hover:bg-white/70';
+      });
+      updateStockMovePreview();
+    }
+
+    function updateStockMovePreview() {
+      const ingId = document.getElementById('move-ing-select').value;
+      const item = ingredientsData.find(i => i.id === ingId);
+      if (!item) return;
+      const qty = parseFloat(document.getElementById('move-qty-input').value) || 0;
+      const afterQty = currentMoveType === 'IN'
+        ? item.stockQty + qty
+        : Math.max(0, item.stockQty - qty);
+
+      document.getElementById('move-preview-box').innerHTML = `
+        <div>
+          <div class="text-surface-muted">ยอดปัจจุบัน</div>
+          <div class="font-extrabold text-brand-dark text-sm">${item.stockQty.toLocaleString()} ${item.unit}</div>
+        </div>
+        <div class="text-brand font-extrabold text-base">→</div>
+        <div class="text-right">
+          <div class="text-surface-muted">ยอดคงเหลือหลังบันทึก</div>
+          <div class="font-extrabold text-brand text-sm">${afterQty.toLocaleString()} ${item.unit}</div>
+        </div>
+      `;
+    }
+
+    function submitStockMovement() {
+      const ingId = document.getElementById('move-ing-select').value;
+      const item = ingredientsData.find(i => i.id === ingId);
+      if (!item) return;
+      const qty = parseFloat(document.getElementById('move-qty-input').value) || 0;
+      if (qty <= 0) {
+        showToast('กรุณากรอกจำนวนมากกว่า 0');
+        return;
+      }
+
+      if (currentMoveType === 'IN') {
+        item.stockQty += qty;
+        showToast(`รับเข้า "${item.name}" +${qty.toLocaleString()} ${item.unit} เรียบร้อยแล้ว`);
+      } else {
+        item.stockQty = Math.max(0, item.stockQty - qty);
+        const label = currentMoveType === 'WASTE' ? 'บันทึกของเสีย' : 'เบิกใช้วัตถุดิบ';
+        showToast(`${label} "${item.name}" −${qty.toLocaleString()} ${item.unit} เรียบร้อยแล้ว`);
+      }
+
+      closeStockMovementModal();
+      renderKpiCards();
+      renderIngredientsTable();
+    }
+
+    // -----------------------------------------------------------------------
+    // BOM USAGE MODAL
+    // -----------------------------------------------------------------------
+    function openBomUsageModal(ingId) {
+      const item = ingredientsData.find(i => i.id === ingId);
+      if (!item) return;
+      document.getElementById('usage-modal-title').textContent = `เมนูที่ใช้ "${item.name}"`;
+      const body = document.getElementById('usage-modal-body');
+
+      if (!item.usedInMenus || item.usedInMenus.length === 0) {
+        body.innerHTML = `<div class="py-8 text-center text-xs text-surface-muted">ยังไม่มีเมนูที่ผูกวัตถุดิบนี้ในตาราง BOM</div>`;
+      } else {
+        body.innerHTML = item.usedInMenus.map(m => {
+          const costPerServe = m.qtyPerServe * item.unitCost;
+          const possibleServes = Math.floor(item.stockQty / m.qtyPerServe);
+          return `
+            <div class="bg-white border border-surface-border rounded-2xl p-3.5 flex items-center justify-between gap-3">
+              <div>
+                <div class="text-[11px] font-mono font-bold text-brand">${m.code}</div>
+                <div class="text-sm font-extrabold text-brand-dark">${m.name}</div>
+                <div class="text-xs text-surface-muted mt-0.5">ใช้ <strong>${m.qtyPerServe} ${item.unit}</strong> / เสิร์ฟ (${fmtCurrency(costPerServe)})</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-[10px] text-surface-muted">สต็อกพอทำได้</div>
+                <div class="text-sm font-extrabold text-brand">${possibleServes.toLocaleString()} เสิร์ฟ</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const modal = document.getElementById('bom-usage-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeBomUsageModal() {
+      const modal = document.getElementById('bom-usage-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // -----------------------------------------------------------------------
+    // CSV EXPORT
+    // -----------------------------------------------------------------------
+    function exportIngredientsCsv() {
+      const headers = ['รหัส', 'ชื่อวัตถุดิบ', 'หมวดหมู่', 'แหล่งซื้อ', 'ราคาแพ็ก', 'ปริมาณแพ็ก', 'หน่วย', 'Yield%', 'ต้นทุนต่อหน่วย', 'คงเหลือ', 'จุดสั่งซื้อ'];
+      const rows = ingredientsData.map(i => [
+        i.code, `"${i.name}"`, `"${i.category}"`, `"${i.supplier}"`,
+        i.packPrice, i.packSize, i.unit, i.yieldPct, i.unitCost, i.stockQty, i.minStock
+      ]);
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'DailyWell_Ingredients_Inventory.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('ส่งออกไฟล์ DailyWell_Ingredients_Inventory.csv เรียบร้อยแล้ว');
+    }
+
+    window.onload = function () {
+      renderKpiCards();
+      renderIngredientsTable();
+    };
+  </script>
+</body>
+</html>

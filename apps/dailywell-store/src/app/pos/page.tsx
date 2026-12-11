@@ -3,10 +3,11 @@
 import { startTransition, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import { Barcode, Bike, Bluetooth, Grid2X2, List, LockKeyhole, Minus, Monitor, Plus, Printer, Search, Settings, ShoppingBag, ShoppingBasket, Trash2, Utensils, X } from 'lucide-react';
+import { Barcode, Bike, Bluetooth, Grid2X2, List, LockKeyhole, Minus, Monitor, Plus, Printer, Search, Settings, ShoppingBag, ShoppingBasket, Square, Trash2, Utensils, X } from 'lucide-react';
 import { BT58Printer } from '@/lib/bt58-printer';
 import { scanBarcode } from '@/lib/barcode';
 import { apiRequest, getSession, setSession, type AuthSession } from '@/lib/api';
+import { createReceiptCanvas, loadReceiptSettings, receiptSettingsStorageKey, type ReceiptPrintData, type ReceiptSettings } from '@/lib/receipt-print';
 import { setRoleView, useRoleView } from '@/lib/role-view';
 import { CUSTOMER_DISPLAY_SETTINGS_CHANNEL, POS_PREVIEW_READY, POS_PREVIEW_SNAPSHOT, publishPosPreview, readPosPreview, type CustomerDisplaySettings, type PosPreviewState } from '@/lib/pos-preview';
 import { PosPinLock } from './pos-pin-lock';
@@ -52,6 +53,8 @@ interface DisplayPromo {
 type PosOrderType = 'DINE_IN' | 'TAKEAWAY' | 'DELIVERY';
 type PosPaymentMethod = 'CASH' | 'TRANSFER' | 'PLATFORM';
 type CartLine = MenuItem & { qty: number; order_type: PosOrderType; lineKey: string };
+type PendingReceipt = { orderId: number; data: ReceiptPrintData; confirmedMessage: string; autoPrint: boolean };
+type CompletedReceipt = { data: ReceiptPrintData; confirmedMessage: string; available: boolean };
 const orderTypes: PosOrderType[] = ['DINE_IN', 'TAKEAWAY', 'DELIVERY'];
 const deliveryPlatforms = ['ร้านจัดส่งเอง', 'LINE MAN', 'GrabFood', 'Robinhood', 'ShopeeFood'];
 
@@ -61,6 +64,13 @@ function getCartLineKey(menuId: string, orderType: PosOrderType) {
 
 function getMemberDiscountRate(tierCode: string) {
   return tierCode.toUpperCase() === 'GOLD' ? 5 : 0;
+}
+
+function getBluetoothErrorMessage(error: unknown, fallback: string) {
+  if (error instanceof Error && (error.name === 'NetworkError' || /Bluetooth Device is no longer in range/i.test(error.message))) {
+    return 'เครื่องพิมพ์ Bluetooth หลุดการเชื่อมต่อหรืออยู่นอกระยะ กรุณาเชื่อมต่อใหม่แล้วลองอีกครั้ง';
+  }
+  return error instanceof Error ? error.message : fallback;
 }
 
 function subscribeToTerminalLock(callback: () => void) {
@@ -102,6 +112,9 @@ export default function PosPage() {
   const [cardDensity, setCardDensity] = useState<'compact' | 'normal'>('compact');
   const [barcodeActive, setBarcodeActive] = useState(true);
   const [printerConnected, setPrinterConnected] = useState(false);
+  const [printerCharacteristic, setPrinterCharacteristic] = useState<Awaited<ReturnType<typeof BT58Printer.connect>> | null>(null);
+  const [connectingPrinter, setConnectingPrinter] = useState(false);
+  const [printingPrinterTest, setPrintingPrinterTest] = useState(false);
   const [orderType, setOrderType] = useState<PosOrderType>('DINE_IN');
   const [deliveryPlatform, setDeliveryPlatform] = useState(deliveryPlatforms[0]);
   const [customerName, setCustomerName] = useState('');
@@ -130,9 +143,15 @@ export default function PosPage() {
   const [paidOrderId, setPaidOrderId] = useState<number | null>(null);
   const [verifyingSlip, setVerifyingSlip] = useState(false);
   const [slipEnabled, setSlipEnabled] = useState(false);
+  const [receiptSettings, setReceiptSettings] = useState<ReceiptSettings>({ autoPrintAfterPayment: false });
+  const [completedReceipt, setCompletedReceipt] = useState<CompletedReceipt | null>(null);
+  const [printingReceipt, setPrintingReceipt] = useState(false);
   const slipInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const previewWindowRef = useRef<Window | null>(null);
+  const printerAutoConnectAttempted = useRef(false);
+  const printAbortController = useRef<AbortController | null>(null);
+  const pendingReceipt = useRef<PendingReceipt | null>(null);
   const locked = useSyncExternalStore(subscribeToTerminalLock, getTerminalLockSnapshot, () => false);
 
   useEffect(() => {
@@ -160,6 +179,47 @@ export default function PosPage() {
         setMessage(error instanceof Error ? error.message : 'โหลดข้อมูลไม่สำเร็จ');
       });
   }, [router]);
+
+  useEffect(() => {
+    if (printerAutoConnectAttempted.current) return;
+    const session = getSession();
+    if (!session || session.user.role === 'KITCHEN_PREP' || !session.user.branchCode || session.user.branchCode === 'ALL') return;
+    printerAutoConnectAttempted.current = true;
+    if (!BT58Printer.hasSavedConnection()) return;
+    setConnectingPrinter(true);
+    BT58Printer.reconnectSaved()
+      .then((characteristic) => {
+        setPrinterCharacteristic(characteristic);
+        setPrinterConnected(Boolean(characteristic));
+        if (characteristic) setMessage('เชื่อมต่อเครื่องพิมพ์ที่บันทึกไว้อัตโนมัติแล้ว');
+        else setMessage('ไม่พบเครื่องพิมพ์ที่บันทึกไว้ กดไอคอน Bluetooth เพื่อเชื่อมต่อใหม่');
+      })
+      .catch((error: unknown) => {
+        setMessage(`เชื่อมต่อเครื่องพิมพ์ที่บันทึกไว้อัตโนมัติไม่สำเร็จ: ${getBluetoothErrorMessage(error, 'เกิดข้อผิดพลาด')}`);
+      })
+      .finally(() => setConnectingPrinter(false));
+  }, []);
+
+  useEffect(() => {
+    if (!branchCode) return;
+    const shopCode = getSession()?.user.shopCode;
+    if (!shopCode) return;
+    const key = receiptSettingsStorageKey(shopCode, branchCode);
+    const refreshReceiptSettings = () => {
+      try {
+        setReceiptSettings(loadReceiptSettings(shopCode, branchCode));
+      } catch (error) {
+        setReceiptSettings({ autoPrintAfterPayment: false });
+        setMessage(error instanceof Error ? `โหลดการตั้งค่าใบเสร็จไม่สำเร็จ: ${error.message}` : 'โหลดการตั้งค่าใบเสร็จไม่สำเร็จ');
+      }
+    };
+    refreshReceiptSettings();
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === key) refreshReceiptSettings();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [branchCode]);
 
   useEffect(() => {
     if (!branchCode) return;
@@ -644,16 +704,24 @@ export default function PosPage() {
       setMessage('ระบบตรวจสอบสลิปถูกปิดใช้งาน'); return;
     }
     if (!paidOrderId || verifyingSlip) return;
+    const verifiedOrderId = paidOrderId;
     setVerifyingSlip(true);
     setMessage('กำลังตรวจสอบสลิป...');
     try {
       await apiRequest<{ success: boolean; trans_ref: string }>(`/pos/verify-slip`, {
         method: 'POST',
-        body: JSON.stringify({ orderId: paidOrderId, shopId: getSession()?.user.shopCode, qrData }),
+        body: JSON.stringify({ orderId: verifiedOrderId, shopId: getSession()?.user.shopCode, qrData }),
       });
-      setMessage('ชำระเงินสำเร็จ · ตรวจสอบสลิปครบถ้วน');
+      const baseMessage = 'ชำระเงินสำเร็จ · ตรวจสอบสลิปครบถ้วน';
+      const pending = pendingReceipt.current?.orderId === verifiedOrderId ? pendingReceipt.current : null;
+      pendingReceipt.current = null;
+      setMessage(baseMessage);
       setPaidOrderId(null);
+      if (pending) {
+        setCompletedReceipt({ data: pending.data, confirmedMessage: baseMessage, available: true });
+      }
       resetOrderEntry();
+      if (pending?.autoPrint) void printReceipt(pending.data, baseMessage);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'ตรวจสอบสลิปไม่สำเร็จ');
       setSlipQr('');
@@ -663,17 +731,96 @@ export default function PosPage() {
     }
   }
 
+  async function printReceipt(receipt: ReceiptPrintData, confirmedMessage: string) {
+    let characteristic = printerCharacteristic;
+    let printStarted = false;
+    let reconnectAttempted = false;
+    let controller: AbortController | null = null;
+    setPrintingReceipt(true);
+    try {
+      if (printAbortController.current) throw new Error('มีงานพิมพ์อื่นกำลังทำงาน');
+      if (!characteristic || characteristic.service?.device.gatt?.connected === false) {
+        reconnectAttempted = true;
+        characteristic = await BT58Printer.reconnectSaved();
+        if (!characteristic) throw new Error('กรุณาเชื่อมต่อเครื่องพิมพ์ Bluetooth ในหน้า POS');
+        setPrinterCharacteristic(characteristic);
+        setPrinterConnected(true);
+      }
+
+      const canvas = await createReceiptCanvas(receiptSettings, receipt);
+      controller = new AbortController();
+      printAbortController.current = controller;
+      setMessage(`${confirmedMessage} · กำลังพิมพ์ใบเสร็จ...`);
+      printStarted = true;
+      await BT58Printer.printCanvas(characteristic, canvas, controller.signal);
+      setMessage(`${confirmedMessage} · พิมพ์ใบเสร็จแล้ว`);
+    } catch (error) {
+      if (printStarted || reconnectAttempted) {
+        BT58Printer.invalidateConnection(characteristic);
+        setPrinterCharacteristic(null);
+        setPrinterConnected(false);
+      }
+      const detail = getBluetoothErrorMessage(error, 'พิมพ์ใบเสร็จไม่สำเร็จ');
+      setMessage(`${confirmedMessage} · พิมพ์ใบเสร็จไม่สำเร็จ: ${detail}`);
+    } finally {
+      if (controller && printAbortController.current === controller) printAbortController.current = null;
+      setPrintingReceipt(false);
+    }
+  }
+
   async function completeReviewedOrder(orderReview: OrderReview) {
     const result = await apiRequest<{ order_id: number; order_code: string; net_total_thb: number; points_earned?: number; points_balance?: number }>(`/order-reviews/${orderReview.review_id}/confirm`, { method: 'POST' });
     const earned = Number(result.points_earned ?? 0);
     const balance = Number(result.points_balance ?? 0);
     const confirmedPaymentMethod = paymentMethod;
-    setMessage(`ยืนยันบิล ${result.order_code} จำนวน ฿${result.net_total_thb}${member ? ` · สะสม ${earned} แต้ม (คงเหลือ ${balance} แต้ม)` : ''}`);
+    const confirmedMessage = `ยืนยันบิล ${result.order_code} จำนวน ฿${result.net_total_thb}${member ? ` · สะสม ${earned} แต้ม (คงเหลือ ${balance} แต้ม)` : ''}`;
+    const receipt = {
+      receiptCode: `${receiptSettings.receiptPrefix ?? ''}${result.order_code}`,
+      orderType: orderType === 'DINE_IN' ? 'ทานที่ร้าน' : orderType === 'TAKEAWAY' ? 'กลับบ้าน' : `เดลิเวอรี่ ${deliveryPlatform}`,
+      customerName: customerName.trim() || 'ลูกค้าทั่วไป',
+      cashierName: getSession()?.user.fullName ?? '',
+      paymentMethod: confirmedPaymentMethod === 'CASH' ? 'เงินสด' : confirmedPaymentMethod === 'TRANSFER' ? 'โอน / PromptPay' : `แพลตฟอร์ม ${deliveryPlatform}`,
+      items: cartLines.map((item) => ({
+        sku: item.product_code,
+        name: item.menu_name,
+        qty: item.qty,
+        unitPrice: Number(item.pos_price_thb),
+        note: notes[item.lineKey]?.trim() || undefined,
+      })),
+      subtotal: Number(orderReview.subtotal),
+      discount: Number(orderReview.discount ?? 0) + Number(orderReview.pkg_promo_thb ?? 0),
+      discountLabel: manualDiscountActive ? 'ส่วนลดพิเศษ' : 'ส่วนลดรวม',
+      netTotal: Number(orderReview.net_total_thb),
+      cashReceived: confirmedPaymentMethod === 'CASH'
+        ? cashReceived === '' ? Number(orderReview.net_total_thb) : Number(cashReceived)
+        : undefined,
+      change: confirmedPaymentMethod === 'CASH'
+        ? Math.max(0, (cashReceived === '' ? Number(orderReview.net_total_thb) : Number(cashReceived)) - Number(orderReview.net_total_thb))
+        : undefined,
+      pointsEarned: member ? earned : undefined,
+    } satisfies ReceiptPrintData;
+    const autoPrint = Boolean(receiptSettings.autoPrintAfterPayment);
+    const waitForSlip = confirmedPaymentMethod === 'TRANSFER' && slipEnabled;
+    pendingReceipt.current = waitForSlip ? {
+      orderId: result.order_id,
+      data: receipt,
+      confirmedMessage,
+      autoPrint,
+    } : null;
+    setMessage(confirmedMessage);
+    setCompletedReceipt({ data: receipt, confirmedMessage, available: !waitForSlip });
     setPaidOrderId(confirmedPaymentMethod === 'TRANSFER' ? result.order_id : null);
     if (confirmedPaymentMethod === 'TRANSFER' && slipEnabled) {
       window.setTimeout(() => slipInputRef.current?.focus(), 100);
     }
     resetOrderEntry();
+    if (autoPrint && !waitForSlip) void printReceipt(receipt, confirmedMessage);
+  }
+
+  function startNewSale() {
+    resetOrderEntry();
+    setCompletedReceipt(null);
+    setMessage('');
   }
 
   function resetOrderEntry() {
@@ -711,14 +858,56 @@ export default function PosPage() {
   }
 
   async function connectPrinter() {
+    if (connectingPrinter) return;
+    setConnectingPrinter(true);
     try {
       const characteristic = await BT58Printer.connect();
-      await BT58Printer.printText(characteristic, `DAILYWELL\n${branchCode}\nNET ฿${netTotal}\n`);
+      setPrinterCharacteristic(characteristic);
       setPrinterConnected(true);
-      setMessage('เชื่อมต่อและส่งใบพิมพ์ BT-58D สำเร็จ');
+      setMessage('เชื่อมต่อและบันทึกเครื่องพิมพ์แล้ว ครั้งถัดไปจะลองเชื่อมต่ออัตโนมัติ');
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'เชื่อมต่อเครื่องพิมพ์ไม่สำเร็จ');
+      setPrinterCharacteristic(null);
+      setPrinterConnected(false);
+      setMessage(getBluetoothErrorMessage(error, 'เชื่อมต่อเครื่องพิมพ์ไม่สำเร็จ'));
+    } finally {
+      setConnectingPrinter(false);
     }
+  }
+
+  async function testPrinter() {
+    if (!printerCharacteristic || printAbortController.current) {
+      if (!printerCharacteristic) setMessage('กรุณาเชื่อมต่อเครื่องพิมพ์ก่อน');
+      return;
+    }
+    const controller = new AbortController();
+    printAbortController.current = controller;
+    setPrintingPrinterTest(true);
+    try {
+      await BT58Printer.printText(printerCharacteristic, `DAILYWELL\n${branchCode}\nNET ฿${netTotal}\n`, controller.signal);
+      setMessage('ส่งใบพิมพ์ทดสอบ BT-58D สำเร็จ');
+    } catch (error) {
+      if (BT58Printer.isPrintCancelled(error)) {
+        try {
+          await BT58Printer.stopPrint(printerCharacteristic);
+          setMessage('หยุดพิมพ์แล้ว');
+        } catch (stopError) {
+          setMessage(stopError instanceof Error ? `หยุดส่งข้อมูลแล้ว แต่เครื่องพิมพ์ไม่รับคำสั่งหยุด: ${stopError.message}` : 'หยุดส่งข้อมูลแล้ว แต่เครื่องพิมพ์ไม่รับคำสั่งหยุด');
+        }
+        return;
+      }
+      setPrinterCharacteristic(null);
+      setPrinterConnected(false);
+      setMessage(error instanceof Error ? error.message : 'พิมพ์ทดสอบไม่สำเร็จ กรุณาเชื่อมต่อเครื่องพิมพ์อีกครั้ง');
+    } finally {
+      if (printAbortController.current === controller) printAbortController.current = null;
+      setPrintingPrinterTest(false);
+    }
+  }
+
+  function stopPrinterTest() {
+    if (!printAbortController.current || printAbortController.current.signal.aborted) return;
+    printAbortController.current.abort();
+    setMessage('กำลังส่งคำสั่งหยุดพิมพ์...');
   }
 
   async function onBarcode() {
@@ -796,7 +985,8 @@ export default function PosPage() {
                 <PosHeaderAction label="หน้าพรีวิวลูกค้า" className="dw-card grid h-10 w-10 place-items-center transition hover:bg-[var(--accent-soft)] disabled:opacity-50" onClick={openCustomerPreview} disabled={!branchCode}><Monitor className="h-4 w-4" /></PosHeaderAction>
                 <PosHeaderAction label="ล็อกหน้าจอและสลับผู้ปฏิบัติงาน" className="dw-card grid h-10 w-10 place-items-center transition hover:bg-[var(--accent-soft)] disabled:opacity-50" onClick={lockTerminal} disabled={!branchCode || loading}><LockKeyhole className="h-4 w-4" /></PosHeaderAction>
                 <PosHeaderAction label={barcodeActive ? 'ปิดโหมดสแกนบาร์โค้ด' : 'เปิดโหมดสแกนบาร์โค้ด'} aria-pressed={barcodeActive} className={`dw-card grid h-10 w-10 place-items-center transition ${barcodeActive ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--brand-700)]' : 'hover:bg-[var(--accent-soft)]'}`} onClick={toggleBarcodeMode}><Barcode className="h-4 w-4" /></PosHeaderAction>
-                <PosHeaderAction label={printerConnected ? 'เชื่อมต่อเครื่องพิมพ์แล้ว · ทดสอบพิมพ์' : 'เชื่อมต่อเครื่องพิมพ์ Bluetooth'} aria-pressed={printerConnected} className={`dw-card grid h-10 w-10 place-items-center transition ${printerConnected ? 'border-sky-300 bg-sky-50 text-sky-700' : 'hover:bg-[var(--accent-soft)]'}`} onClick={connectPrinter}><Bluetooth className="h-4 w-4" /><span aria-hidden="true" className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border border-white ${printerConnected ? 'bg-emerald-500' : 'bg-stone-300'}`} /></PosHeaderAction>
+                <PosHeaderAction label={connectingPrinter ? 'กำลังเชื่อมต่อเครื่องพิมพ์...' : printingPrinterTest ? 'กำลังพิมพ์ทดสอบ...' : printerConnected ? 'เชื่อมต่อแล้ว · ทดสอบพิมพ์' : 'ไม่พบเครื่องพิมพ์ · เชื่อมต่อและบันทึก Bluetooth'} aria-pressed={printerConnected} disabled={connectingPrinter || printingPrinterTest} className={`dw-card grid h-10 w-10 place-items-center transition disabled:opacity-50 ${printerConnected ? 'border-sky-300 bg-sky-50 text-sky-700' : 'hover:bg-[var(--accent-soft)]'}`} onClick={printerConnected ? testPrinter : connectPrinter}><Bluetooth className="h-4 w-4" /><span aria-hidden="true" className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border border-white ${printerConnected ? 'bg-emerald-500' : 'bg-stone-300'}`} /></PosHeaderAction>
+                {printingPrinterTest && <PosHeaderAction label="หยุดพิมพ์" className="dw-card grid h-10 w-10 place-items-center text-red-600 transition hover:bg-red-50" onClick={stopPrinterTest}><Square className="h-4 w-4 fill-current" /></PosHeaderAction>}
                 <div className="flex items-center rounded-xl border border-[var(--border-soft)] bg-[var(--bg-subtle)] p-1">
                   <PosHeaderAction label="แสดงการ์ดแบบกระชับ" aria-pressed={cardDensity === 'compact'} onClick={() => setCardDensity('compact')} className={`rounded-lg p-1.5 transition ${cardDensity === 'compact' ? 'bg-[var(--bg-surface)] text-[var(--brand-700)] shadow-sm' : 'text-[var(--text-secondary)]'}`}><Grid2X2 className="h-4 w-4" /></PosHeaderAction>
                   <PosHeaderAction label="แสดงการ์ดแบบปกติ" aria-pressed={cardDensity === 'normal'} onClick={() => setCardDensity('normal')} className={`rounded-lg p-1.5 transition ${cardDensity === 'normal' ? 'bg-[var(--bg-surface)] text-[var(--brand-700)] shadow-sm' : 'text-[var(--text-secondary)]'}`}><List className="h-4 w-4" /></PosHeaderAction>
@@ -835,7 +1025,34 @@ export default function PosPage() {
             )}
           </header>
 
-          {message && <p className="mt-3 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-subtle)] px-3 py-2 text-sm" role="status">{message}</p>}
+          {message && (
+            <div className="mt-3 flex items-start justify-between gap-3 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-subtle)] px-3 py-2 text-sm" role="status">
+              <span className="min-w-0 flex-1">{message}</span>
+              <button type="button" aria-label="ปิดการแจ้งเตือน" onClick={() => setMessage('')} className="shrink-0 rounded-md p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]">
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+          {completedReceipt?.available && (
+            <div className="mt-3 flex flex-wrap gap-2" aria-label="การดำเนินการหลังชำระเงิน">
+              <button
+                type="button"
+                className="dw-primary flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={printingReceipt}
+                onClick={() => void printReceipt(completedReceipt.data, completedReceipt.confirmedMessage)}
+              >
+                <Printer className="h-4 w-4" aria-hidden="true" />
+                {printingReceipt ? 'กำลังพิมพ์ใบเสร็จ...' : 'พิมพ์ใบเสร็จ'}
+              </button>
+              <button
+                type="button"
+                className="min-h-10 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] px-4 text-sm font-bold"
+                onClick={startNewSale}
+              >
+                เริ่มขายอีกครั้ง
+              </button>
+            </div>
+          )}
 
           <div className="min-h-0 flex-1 overflow-y-auto pt-3">
             {filteredMenus.length === 0 ? (

@@ -5,6 +5,8 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiRequest, getActualSession, getSession, setSession } from '@/lib/api';
 import { POS_PREVIEW_READY, POS_PREVIEW_SNAPSHOT, POS_PREVIEW_STORAGE_KEY } from '@/lib/pos-preview';
+import { BT58Printer } from '@/lib/bt58-printer';
+import { createReceiptCanvas } from '@/lib/receipt-print';
 import PosPage from './page';
 import PosPreviewPage from '../pos-preview/page';
 
@@ -13,6 +15,25 @@ vi.mock('next/navigation', () => {
   return { useRouter: () => router };
 });
 vi.mock('@/lib/api', () => ({ apiRequest: vi.fn(), getActualSession: vi.fn(), getSession: vi.fn(), setSession: vi.fn(), downloadApi: vi.fn() }));
+vi.mock('@/lib/bt58-printer', () => ({
+  BT58Printer: {
+    hasSavedConnection: vi.fn(() => false),
+    getSavedPrinterName: vi.fn(() => null),
+    getSavedPrinterDetails: vi.fn(() => null),
+    reconnectSaved: vi.fn(async () => null),
+    invalidateConnection: vi.fn(),
+    connect: vi.fn(async () => ({ writeValue: vi.fn() })),
+    printText: vi.fn(),
+    printCanvas: vi.fn(),
+    stopPrint: vi.fn(),
+    isPrintCancelled: vi.fn(() => false),
+    forgetSavedConnection: vi.fn(),
+  },
+}));
+vi.mock('@/lib/receipt-print', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/receipt-print')>();
+  return { ...actual, createReceiptCanvas: vi.fn(async () => document.createElement('canvas')) };
+});
 
 const session = { accessToken: 'token', user: { userCode: 'USER', shopCode: 'SHOP', branchCode: 'BR-02', role: 'CASHIER', fullName: 'Cashier', email: 'cashier@example.test' } };
 
@@ -25,8 +46,13 @@ function deferred<T>() {
 describe('POS', () => {
   beforeEach(() => {
     sessionStorage.removeItem('dailywell-pos-locked');
+    localStorage.clear();
     vi.mocked(getActualSession).mockReturnValue(session);
     vi.mocked(getSession).mockReturnValue(session);
+    vi.mocked(BT58Printer.hasSavedConnection).mockReturnValue(false);
+    vi.mocked(BT58Printer.reconnectSaved).mockResolvedValue(null);
+    vi.mocked(BT58Printer.printCanvas).mockResolvedValue(undefined);
+    vi.mocked(createReceiptCanvas).mockResolvedValue(document.createElement('canvas'));
     vi.mocked(apiRequest).mockImplementation(async (path) => {
       if (path === '/menu-items') return [{ menu_id: 'M1', menu_name: 'ทดสอบ', pos_price_thb: 100, category: 'Food' }];
       if (path.startsWith('/promo-packages/customer-slides')) return { branch_scope: 'BR-02', slide_duration_seconds: 4.5, recommended_menu_ids: [], slides: [] };
@@ -130,6 +156,182 @@ describe('POS', () => {
     }));
     expect(screen.getByRole('button', { name: 'ทานที่ร้าน' }).getAttribute('aria-pressed')).toBe('true');
     expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path === '/order-reviews/9/confirm')).toBe(true);
+  });
+
+  it('prints the configured receipt after cash confirmation without blocking the order', async () => {
+    localStorage.setItem('dailywell-bill-settings:SHOP:BR-02', JSON.stringify({
+      autoPrintAfterPayment: true,
+      showFooterQr: false,
+    }));
+    const characteristic = { writeValue: vi.fn(async () => undefined) };
+    vi.mocked(BT58Printer.hasSavedConnection).mockReturnValue(true);
+    vi.mocked(BT58Printer.reconnectSaved).mockResolvedValue(characteristic);
+    const original = vi.mocked(apiRequest).getMockImplementation()!;
+    vi.mocked(apiRequest).mockImplementation((path, options) => {
+      if (path === '/order-reviews') return Promise.resolve({
+        review_id: 11, subtotal: 100, discount: 10, pkg_promo_thb: 0, net_total_thb: 90,
+      }) as never;
+      if (path === '/order-reviews/11/confirm') return Promise.resolve({
+        order_id: 11, order_code: 'POS-11', net_total_thb: 90,
+      }) as never;
+      return original(path, options);
+    });
+    render(<PosPage />);
+    fireEvent.click((await screen.findByText('M1')).closest('button')!);
+    fireEvent.click(screen.getByRole('button', { name: '2. ข้อมูล & ชำระเงิน' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ยืนยันการชำระเงิน' }));
+
+    expect(await screen.findByText(/ยืนยันบิล POS-11 จำนวน ฿90 · พิมพ์ใบเสร็จแล้ว/)).toBeTruthy();
+    expect(createReceiptCanvas).toHaveBeenCalledWith(expect.objectContaining({
+      autoPrintAfterPayment: true,
+      showFooterQr: false,
+    }), expect.objectContaining({
+      receiptCode: 'POS-11',
+      subtotal: 100,
+      discount: 10,
+      netTotal: 90,
+      items: [{ sku: undefined, name: 'ทดสอบ', qty: 1, unitPrice: 100, note: undefined }],
+    }));
+    expect(BT58Printer.printCanvas).toHaveBeenCalledWith(
+      characteristic,
+      expect.any(HTMLCanvasElement),
+      expect.any(AbortSignal),
+    );
+    expect(await screen.findByText('ยังไม่มีรายการในตะกร้า')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('status')).getByRole('button', { name: 'ปิดการแจ้งเตือน' }));
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('allows printing a confirmed receipt manually and starting another sale when auto-print is off', async () => {
+    const characteristic = { writeValue: vi.fn(async () => undefined) };
+    vi.mocked(BT58Printer.hasSavedConnection).mockReturnValue(true);
+    vi.mocked(BT58Printer.reconnectSaved).mockResolvedValue(characteristic);
+    const original = vi.mocked(apiRequest).getMockImplementation()!;
+    vi.mocked(apiRequest).mockImplementation((path, options) => {
+      if (path === '/order-reviews') return Promise.resolve({
+        review_id: 14, subtotal: 100, discount: 0, pkg_promo_thb: 0, net_total_thb: 100,
+      }) as never;
+      if (path === '/order-reviews/14/confirm') return Promise.resolve({
+        order_id: 14, order_code: 'POS-14', net_total_thb: 100,
+      }) as never;
+      return original(path, options);
+    });
+    render(<PosPage />);
+    fireEvent.click((await screen.findByText('M1')).closest('button')!);
+    fireEvent.click(screen.getByRole('button', { name: '2. ข้อมูล & ชำระเงิน' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ยืนยันการชำระเงิน' }));
+
+    expect(await screen.findByRole('button', { name: 'พิมพ์ใบเสร็จ' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'เริ่มขายอีกครั้ง' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'พิมพ์ใบเสร็จ' }));
+    await waitFor(() => expect(BT58Printer.printCanvas).toHaveBeenCalledWith(
+      characteristic,
+      expect.any(HTMLCanvasElement),
+      expect.any(AbortSignal),
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'เริ่มขายอีกครั้ง' }));
+    expect(screen.queryByRole('button', { name: 'พิมพ์ใบเสร็จ' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'เริ่มขายอีกครั้ง' })).toBeNull();
+  });
+
+  it('keeps the confirmed order and warns when the receipt printer is unavailable', async () => {
+    localStorage.setItem('dailywell-bill-settings:SHOP:BR-02', JSON.stringify({
+      autoPrintAfterPayment: true,
+      showFooterQr: false,
+    }));
+    const original = vi.mocked(apiRequest).getMockImplementation()!;
+    vi.mocked(apiRequest).mockImplementation((path, options) => {
+      if (path === '/order-reviews') return Promise.resolve({
+        review_id: 13, subtotal: 100, discount: 0, pkg_promo_thb: 0, net_total_thb: 100,
+      }) as never;
+      if (path === '/order-reviews/13/confirm') return Promise.resolve({
+        order_id: 13, order_code: 'POS-13', net_total_thb: 100,
+      }) as never;
+      return original(path, options);
+    });
+    render(<PosPage />);
+    fireEvent.click((await screen.findByText('M1')).closest('button')!);
+    fireEvent.click(screen.getByRole('button', { name: '2. ข้อมูล & ชำระเงิน' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ยืนยันการชำระเงิน' }));
+
+    expect(await screen.findByText(/ยืนยันบิล POS-13 จำนวน ฿100 · พิมพ์ใบเสร็จไม่สำเร็จ: กรุณาเชื่อมต่อเครื่องพิมพ์ Bluetooth/)).toBeTruthy();
+    expect(await screen.findByText('ยังไม่มีรายการในตะกร้า')).toBeTruthy();
+    expect(BT58Printer.printCanvas).not.toHaveBeenCalled();
+  });
+
+  it('clears a stale Bluetooth connection and explains how to retry receipt printing', async () => {
+    const characteristic = { writeValue: vi.fn(async () => undefined) };
+    vi.mocked(BT58Printer.hasSavedConnection).mockReturnValue(true);
+    vi.mocked(BT58Printer.reconnectSaved).mockResolvedValue(characteristic);
+    vi.mocked(BT58Printer.printCanvas).mockRejectedValue(Object.assign(
+      new Error('Bluetooth Device is no longer in range.'),
+      { name: 'NetworkError' },
+    ));
+    const original = vi.mocked(apiRequest).getMockImplementation()!;
+    vi.mocked(apiRequest).mockImplementation((path, options) => {
+      if (path === '/order-reviews') return Promise.resolve({
+        review_id: 15, subtotal: 100, discount: 0, pkg_promo_thb: 0, net_total_thb: 100,
+      }) as never;
+      if (path === '/order-reviews/15/confirm') return Promise.resolve({
+        order_id: 15, order_code: 'POS-15', net_total_thb: 100,
+      }) as never;
+      return original(path, options);
+    });
+    render(<PosPage />);
+    fireEvent.click((await screen.findByText('M1')).closest('button')!);
+    fireEvent.click(screen.getByRole('button', { name: '2. ข้อมูล & ชำระเงิน' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ยืนยันการชำระเงิน' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'พิมพ์ใบเสร็จ' }));
+
+    expect(await screen.findByText(/เครื่องพิมพ์ Bluetooth หลุดการเชื่อมต่อหรืออยู่นอกระยะ กรุณาเชื่อมต่อใหม่แล้วลองอีกครั้ง/)).toBeTruthy();
+    expect(BT58Printer.invalidateConnection).toHaveBeenCalledWith(characteristic);
+  });
+
+  it('waits for successful slip verification before auto-printing a transfer receipt', async () => {
+    localStorage.setItem('dailywell-bill-settings:SHOP:BR-02', JSON.stringify({
+      autoPrintAfterPayment: true,
+      showFooterQr: false,
+    }));
+    const characteristic = { writeValue: vi.fn(async () => undefined) };
+    vi.mocked(BT58Printer.hasSavedConnection).mockReturnValue(true);
+    vi.mocked(BT58Printer.reconnectSaved).mockResolvedValue(characteristic);
+    const original = vi.mocked(apiRequest).getMockImplementation()!;
+    vi.mocked(apiRequest).mockImplementation((path, options) => {
+      if (path === '/system/slip-verification/status') return Promise.resolve({ enabled: true }) as never;
+      if (path.includes('/payment-accounts')) return Promise.resolve([
+        { account_id: 11, bank_name: 'ธนาคาร A', promptpay_id: '0812345678', is_primary_account: true, status: 'ACTIVE' },
+      ]) as never;
+      if (path === '/order-reviews') return Promise.resolve({
+        review_id: 12, subtotal: 100, discount: 10, pkg_promo_thb: 0, net_total_thb: 90,
+      }) as never;
+      if (path === '/order-reviews/12/confirm') return Promise.resolve({
+        order_id: 12, order_code: 'POS-12', net_total_thb: 90,
+      }) as never;
+      if (path === '/pos/verify-slip') return Promise.resolve({ success: true, trans_ref: 'TR-12' }) as never;
+      return original(path, options);
+    });
+    render(<PosPage />);
+    fireEvent.click((await screen.findByText('M1')).closest('button')!);
+    fireEvent.click(screen.getByRole('button', { name: '2. ข้อมูล & ชำระเงิน' }));
+    fireEvent.click(screen.getByRole('button', { name: /โอน \/ QR/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /ธนาคาร A/ }));
+    const showQrButton = await screen.findByRole('button', { name: 'แสดง QR code' }) as HTMLButtonElement;
+    await waitFor(() => expect(showQrButton.disabled).toBe(false));
+    fireEvent.click(showQrButton);
+    fireEvent.click(await screen.findByRole('button', { name: 'ยืนยันการชำระเงิน' }));
+    expect(await screen.findByText('ยืนยันบิล POS-12 จำนวน ฿90')).toBeTruthy();
+    expect(BT58Printer.printCanvas).not.toHaveBeenCalled();
+
+    const slipInput = screen.getByLabelText('สแกนสลิป');
+    fireEvent.change(slipInput, { target: { value: 'valid-slip-qr' } });
+    fireEvent.keyDown(slipInput, { key: 'Enter' });
+
+    expect(await screen.findByText(/ชำระเงินสำเร็จ · ตรวจสอบสลิปครบถ้วน · พิมพ์ใบเสร็จแล้ว/)).toBeTruthy();
+    expect(BT58Printer.printCanvas).toHaveBeenCalledWith(
+      characteristic,
+      expect.any(HTMLCanvasElement),
+      expect.any(AbortSignal),
+    );
   });
 
   it('accepts fixed-amount and percentage manual discounts instead of automatic discounts', async () => {

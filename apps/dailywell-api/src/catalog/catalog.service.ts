@@ -178,7 +178,8 @@ export class CatalogService {
     const result = await this.database.query(
       `SELECT ingredient_id, shop_code, item_name, item_scope,
               purchase_unit, purchase_cost_thb, pack_to_recipe_qty,
-              recipe_unit, yield_percent, image_url
+              recipe_unit, yield_percent, image_url, category, supplier,
+              seasons, auto_deduct_on_sale
        FROM dailywell.ingredients_catalog
        WHERE shop_code = $1 AND is_deleted = FALSE
        ORDER BY ingredient_id`,
@@ -203,10 +204,21 @@ export class CatalogService {
     return this.database.transaction(async (client) => {
       const result = await client.query(
         `INSERT INTO dailywell.ingredients_catalog
-         (shop_code, item_name, item_scope, purchase_unit, purchase_cost_thb, pack_to_recipe_qty, recipe_unit, yield_percent, image_url)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         (shop_code, item_name, item_scope, purchase_unit, purchase_cost_thb,
+          pack_to_recipe_qty, recipe_unit, yield_percent, image_url, category,
+          supplier, seasons, auto_deduct_on_sale)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
          RETURNING *`,
-        [context.shopCode, validated.item_name, item_scope, validated.purchase_unit ?? 'kg', validated.purchase_cost_thb ?? 0, validated.pack_to_recipe_qty ?? 1000, validated.recipe_unit ?? 'g', validated.yield_percent ?? 100, validated.image_url ?? null],
+        [
+          context.shopCode, validated.item_name, item_scope,
+          validated.purchase_unit ?? 'kg', validated.purchase_cost_thb ?? 0,
+          validated.pack_to_recipe_qty ?? 1000, validated.recipe_unit ?? 'g',
+          validated.yield_percent ?? 100, validated.image_url ?? null,
+          validated.category ?? 'ผักและผลไม้สด',
+          validated.supplier ?? 'แม็คโคร (Makro)',
+          validated.seasons ?? ['YEAR_ROUND'],
+          validated.auto_deduct_on_sale ?? true,
+        ],
       );
       if (!result.rows.length) throw new BadRequestException('Unable to create ingredient');
       await this.audit(context, 'CREATE_INGREDIENT', 'ingredients_catalog', String(result.rows[0].ingredient_id), result.rows[0], client);
@@ -234,8 +246,14 @@ export class CatalogService {
 
   private validateIngredientFields(body: Record<string, unknown>) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Invalid ingredient');
-    const result: Record<string, string | number | null> = {};
-    const stringFields: Record<string, number> = { item_name: 200, purchase_unit: 32, recipe_unit: 32 };
+    const result: Record<string, string | number | string[] | boolean | null> = {};
+    const stringFields: Record<string, number> = {
+      item_name: 200,
+      purchase_unit: 32,
+      recipe_unit: 32,
+      category: 100,
+      supplier: 150,
+    };
     const numericFields = ['purchase_cost_thb', 'pack_to_recipe_qty', 'yield_percent'];
     for (const [key, raw] of Object.entries(body)) {
       if (Object.hasOwn(stringFields, key)) {
@@ -254,6 +272,19 @@ export class CatalogService {
           catch { throw new BadRequestException('Invalid image_url'); }
         }
         result[key] = value || null;
+      } else if (key === 'seasons') {
+        const validSeasons = new Set(['YEAR_ROUND', 'SUMMER', 'RAINY', 'WINTER']);
+        if (
+          !Array.isArray(raw) ||
+          raw.length === 0 ||
+          raw.length > validSeasons.size ||
+          raw.some((season) => typeof season !== 'string' || !validSeasons.has(season)) ||
+          new Set(raw).size !== raw.length
+        ) throw new BadRequestException('Invalid seasons');
+        result[key] = [...raw];
+      } else if (key === 'auto_deduct_on_sale') {
+        if (typeof raw !== 'boolean') throw new BadRequestException('Invalid auto_deduct_on_sale');
+        result[key] = raw;
       } else throw new BadRequestException(`Unsupported field ${key}`);
     }
     return result;
@@ -293,7 +324,8 @@ export class CatalogService {
               ), '[]'::jsonb) AS tags,
               COALESCE((
                 SELECT jsonb_agg(jsonb_build_object(
-                  'item_name', i.item_name, 'qty_per_unit', b.qty_per_unit, 'recipe_unit', b.recipe_unit
+                  'ingredient_id', i.ingredient_id, 'item_name', i.item_name,
+                  'qty_per_unit', b.qty_per_unit, 'recipe_unit', b.recipe_unit
                 ) ORDER BY b.bom_id)
                 FROM dailywell.recipe_bom b
                 JOIN dailywell.ingredients_catalog i ON i.ingredient_id = b.ingredient_id

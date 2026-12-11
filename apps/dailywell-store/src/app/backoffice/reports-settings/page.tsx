@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ChartNoAxesCombined, FileSpreadsheet, Palette, Store, Users } from 'lucide-react';
+import { ChartNoAxesCombined, FileSpreadsheet, Palette, Printer, ReceiptText, Store, Users } from 'lucide-react';
 import { useEffect, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { getSession } from '@/lib/api';
@@ -27,6 +27,18 @@ const pages = [
     detail: 'ปรับธีมและรูปแบบหน้าร้าน',
     icon: Palette,
     permission: 'themes',
+  },
+  {
+    href: '/backoffice/bill-settings',
+    title: 'รูปแบบบิลและใบเสร็จ',
+    detail: 'ปรับหัวบิล ภาษี ข้อความท้ายบิล และ QR',
+    icon: ReceiptText,
+  },
+  {
+    href: '/backoffice/device-settings',
+    title: 'อุปกรณ์และการเชื่อมต่อ',
+    detail: 'จัดการเครื่องพิมพ์และการเชื่อมต่ออัตโนมัติ',
+    icon: Printer,
   },
   {
     href: '/backoffice/shop',
